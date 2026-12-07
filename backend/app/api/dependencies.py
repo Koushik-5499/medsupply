@@ -1,7 +1,8 @@
-from fastapi import Request
+from fastapi import Depends, Request
 
 from app.core.config import Settings
 from app.data.repository import InMemorySupplyRepository
+from app.services.forecasting import RiskThresholds
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -12,3 +13,14 @@ def get_app_settings(request: Request) -> Settings:
 def get_repository(request: Request) -> InMemorySupplyRepository:
     """Resolve InMemorySupplyRepository stored on application state."""
     return request.app.state.repo
+
+
+def get_risk_thresholds(
+    settings: Settings = Depends(get_app_settings),
+) -> RiskThresholds:
+    """Build configurable stockout risk thresholds from application settings."""
+    return RiskThresholds(
+        critical_days=settings.risk_critical_days,
+        high_days=settings.risk_high_days,
+        medium_days=settings.risk_medium_days,
+    )

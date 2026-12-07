@@ -1,0 +1,232 @@
+from collections import defaultdict
+from datetime import date
+from typing import Sequence
+
+from app.data.records import BatchRecord, ScenarioStore
+from app.models.analytics import ExpiryResponse, ExpiryRiskBatch, ExpirySummary, ForecastItem
+from app.models.common import RiskLevel
+from app.services.forecasting import RiskThresholds, build_forecasts_for_store
+
+
+def suggest_expiry_action(
+    *,
+    quantity: int,
+    units_likely_to_expire: int,
+    days_to_expiry: int,
+    expiry_date: date,
+    avg_daily_consumption: float,
+    shortage_recipient: tuple[str, float] | None = None,
+) -> str:
+    """
+    Recommend a concrete wastage-minimizing action based on expiry horizon,
+    local burn rate, and compatible peer facility shortage signals.
+    """
+    if days_to_expiry <= 0:
+        return (
+            f"Return or quarantine — batch expired on {expiry_date.isoformat()}; "
+            "remove from active dispensing immediately."
+        )
+
+    if units_likely_to_expire > 0 and shortage_recipient is not None:
+        rec_name, rec_days = shortage_recipient
+        return (
+            f"Transfer {units_likely_to_expire} excess units to {rec_name} "
+            f"(shortage risk: {rec_days:.1f}d cover) before {expiry_date.isoformat()}."
+        )
+
+    if units_likely_to_expire == 0:
+        return (
+            f"Prioritise use (FEFO) — dispense all {quantity} units locally within "
+            f"{days_to_expiry} days at {avg_daily_consumption:.2f}/day."
+        )
+
+    if days_to_expiry <= 14:
+        return (
+            f"Discount or internal clinic reallocation — {units_likely_to_expire} of "
+            f"{quantity} units will remain unused before {expiry_date.isoformat()}."
+        )
+
+    return (
+        f"Return to supplier or credit-exchange — {units_likely_to_expire} excess "
+        f"units exceed local demand before {expiry_date.isoformat()}."
+    )
+
+
+def simulate_fefo_expiry_for_pair(
+    *,
+    facility_id: str,
+    facility_name: str,
+    medicine_id: str,
+    medicine_name: str,
+    batches: Sequence[BatchRecord],
+    avg_daily_consumption: float,
+    as_of_date: date,
+    unit_cost_usd: float,
+    horizon_days: int = 30,
+    shortage_recipient: tuple[str, float] | None = None,
+) -> list[ExpiryRiskBatch]:
+    """
+    Simulate First-Expired-First-Out (FEFO) consumption across batches and
+    return batches expiring within horizon_days that face expiry or urgency.
+    """
+    sorted_batches = sorted(batches, key=lambda b: b.expiry_date)
+    cumulative_consumed_prior = 0
+    flagged: list[ExpiryRiskBatch] = []
+
+    for batch in sorted_batches:
+        if batch.quantity <= 0:
+            continue
+
+        days_to_expiry = (batch.expiry_date - as_of_date).days
+        if days_to_expiry <= 0:
+            projected_used = 0
+            likely_expire = batch.quantity
+        else:
+            total_demand_by_exp = max(0.0, days_to_expiry * avg_daily_consumption)
+            remaining_demand = max(0.0, total_demand_by_exp - cumulative_consumed_prior)
+            projected_used = min(batch.quantity, round(remaining_demand))
+            likely_expire = max(0, batch.quantity - projected_used)
+            cumulative_consumed_prior += projected_used
+
+        if days_to_expiry <= horizon_days and (likely_expire > 0 or days_to_expiry <= 14):
+            if days_to_expiry <= 7:
+                risk: RiskLevel = "critical"
+            elif days_to_expiry <= 15:
+                risk = "high"
+            else:
+                risk = "medium"
+
+            action = suggest_expiry_action(
+                quantity=batch.quantity,
+                units_likely_to_expire=likely_expire,
+                days_to_expiry=days_to_expiry,
+                expiry_date=batch.expiry_date,
+                avg_daily_consumption=avg_daily_consumption,
+                shortage_recipient=shortage_recipient,
+            )
+
+            flagged.append(
+                ExpiryRiskBatch(
+                    batch_id=batch.batch_id,
+                    facility_id=facility_id,
+                    facility_name=facility_name,
+                    medicine_id=medicine_id,
+                    medicine_name=medicine_name,
+                    quantity=batch.quantity,
+                    expiry_date=batch.expiry_date.isoformat(),
+                    days_to_expiry=days_to_expiry,
+                    avg_daily_consumption=round(avg_daily_consumption, 2),
+                    projected_usage_before_expiry=projected_used,
+                    units_likely_to_expire=likely_expire,
+                    risk_level=risk,
+                    estimated_wastage_value_usd=round(likely_expire * unit_cost_usd, 2),
+                    suggested_action=action,
+                )
+            )
+
+    return flagged
+
+
+def _find_best_shortage_recipient(
+    *,
+    donor_facility_id: str,
+    medicine_id: str,
+    cold_chain_required: bool,
+    cold_chain_by_fac: dict[str, bool],
+    forecasts_by_med: dict[str, list[ForecastItem]],
+) -> tuple[str, float] | None:
+    candidates = [
+        f
+        for f in forecasts_by_med.get(medicine_id, [])
+        if f.facility_id != donor_facility_id
+        and f.days_to_stockout is not None
+        and f.days_to_stockout <= 14.0
+        and (not cold_chain_required or cold_chain_by_fac.get(f.facility_id, False))
+    ]
+    if not candidates:
+        return None
+    candidates.sort(key=lambda f: f.days_to_stockout if f.days_to_stockout is not None else 999.0)
+    top = candidates[0]
+    return (top.facility_name, float(top.days_to_stockout or 0.0))
+
+
+def build_expiry_for_store(
+    store: ScenarioStore,
+    *,
+    facility_id: str | None = None,
+    medicine_id: str | None = None,
+    horizon_days: int = 30,
+    thresholds: RiskThresholds | None = None,
+) -> ExpiryResponse:
+    """Analyze all batches in a store via FEFO simulation without performing I/O."""
+    fac_map = {f.facility_id: f for f in store.facilities}
+    cold_chain_by_fac = {f.facility_id: f.cold_chain for f in store.facilities}
+
+    forecast_resp = build_forecasts_for_store(store, thresholds=thresholds)
+    forecast_by_pair: dict[tuple[str, str], ForecastItem] = {}
+    forecasts_by_med: dict[str, list[ForecastItem]] = defaultdict(list)
+    for fc in forecast_resp.forecasts:
+        forecast_by_pair[(fc.facility_id, fc.medicine_id)] = fc
+        forecasts_by_med[fc.medicine_id].append(fc)
+
+    batches_by_pair: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
+    for batch in store.batches:
+        if facility_id and batch.facility_id != facility_id:
+            continue
+        if medicine_id and batch.medicine_id != medicine_id:
+            continue
+        batches_by_pair[(batch.facility_id, batch.medicine_id)].append(batch)
+
+    at_risk_batches: list[ExpiryRiskBatch] = []
+    for (fac_id, med_id), pair_batches in sorted(batches_by_pair.items()):
+        fac = fac_map.get(fac_id)
+        med = store.medicines.get(med_id)
+        fc = forecast_by_pair.get((fac_id, med_id))
+        avg_daily = fc.avg_daily_consumption if fc else 0.0
+        cold_req = med.cold_chain_required if med else False
+
+        recipient = (
+            _find_best_shortage_recipient(
+                donor_facility_id=fac_id,
+                medicine_id=med_id,
+                cold_chain_required=cold_req,
+                cold_chain_by_fac=cold_chain_by_fac,
+                forecasts_by_med=forecasts_by_med,
+            )
+            if (not cold_req or cold_chain_by_fac.get(fac_id, False))
+            else None
+        )
+
+        at_risk_batches.extend(
+            simulate_fefo_expiry_for_pair(
+                facility_id=fac_id,
+                facility_name=fac.name if fac else fac_id,
+                medicine_id=med_id,
+                medicine_name=med.name if med else med_id,
+                batches=pair_batches,
+                avg_daily_consumption=avg_daily,
+                as_of_date=store.as_of_date,
+                unit_cost_usd=med.unit_cost_usd if med else 1.0,
+                horizon_days=horizon_days,
+                shortage_recipient=recipient,
+            )
+        )
+
+    at_risk_batches.sort(
+        key=lambda b: (b.days_to_expiry, -b.units_likely_to_expire, b.facility_id, b.batch_id)
+    )
+
+    total_expiring = sum(b.units_likely_to_expire for b in at_risk_batches)
+    total_value = round(sum(b.estimated_wastage_value_usd for b in at_risk_batches), 2)
+
+    return ExpiryResponse(
+        scenario=store.scenario,
+        as_of_date=store.as_of_date.isoformat(),
+        horizon_days=horizon_days,
+        summary=ExpirySummary(
+            at_risk_batches=len(at_risk_batches),
+            total_units_likely_to_expire=total_expiring,
+            estimated_wastage_value_usd=total_value,
+        ),
+        batches=at_risk_batches,
+    )

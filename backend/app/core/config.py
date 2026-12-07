@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     default_scenario: Literal["challenge", "extended"] = "challenge"
     sample_data_dir: Path = Field(default_factory=_default_sample_data_dir)
     max_upload_bytes: int = 500 * 1024
+    risk_critical_days: float = 4.0
+    risk_high_days: float = 7.0
+    risk_medium_days: float = 14.0
+    expiry_horizon_days: int = 30
 
     @property
     def parsed_allowed_origins(self) -> list[str]:
@@ -61,3 +65,4 @@ def get_settings() -> Settings:
 def clear_settings_cache() -> None:
     """Reset settings cache (used in automated tests)."""
     get_settings.cache_clear()
+

@@ -1,6 +1,6 @@
 from collections import defaultdict
 
-from app.data.records import BatchRecord, ScenarioStore
+from app.data.records import BatchRecord
 from app.data.repository import InMemorySupplyRepository
 from app.models.common import ScenarioId
 from app.models.facility import FacilitiesResponse, Facility
@@ -10,37 +10,26 @@ from app.models.inventory import (
     InventoryResponse,
     UploadInventoryResponse,
 )
-
-CRITICAL_STOCKOUT_THRESHOLD_DAYS = 7.0
-
-
-def _avg_daily_consumption(store: ScenarioStore, facility_id: str, medicine_id: str) -> float:
-    history = store.consumption.get((facility_id, medicine_id), [])
-    if not history:
-        return 0.0
-    return sum(point.units_consumed for point in history) / len(history)
+from app.services.forecasting import RiskThresholds, build_forecasts_for_store
 
 
 def list_facilities(
-    repo: InMemorySupplyRepository, scenario: ScenarioId | None = None
+    repo: InMemorySupplyRepository,
+    scenario: ScenarioId | None = None,
+    thresholds: RiskThresholds | None = None,
 ) -> FacilitiesResponse:
     """Return facility metadata, stock totals, critical alert counts, and distances."""
     store = repo.get_store(scenario)
 
     stock_by_facility: dict[str, int] = defaultdict(int)
-    stock_by_pair: dict[tuple[str, str], int] = defaultdict(int)
     for batch in store.batches:
         stock_by_facility[batch.facility_id] += batch.quantity
-        stock_by_pair[(batch.facility_id, batch.medicine_id)] += batch.quantity
 
+    forecasts = build_forecasts_for_store(store, thresholds=thresholds)
     critical_by_facility: dict[str, int] = defaultdict(int)
-    for (fac_id, med_id), qty in stock_by_pair.items():
-        if qty <= 0:
-            critical_by_facility[fac_id] += 1
-            continue
-        avg_daily = _avg_daily_consumption(store, fac_id, med_id)
-        if avg_daily > 0 and (qty / avg_daily) <= CRITICAL_STOCKOUT_THRESHOLD_DAYS:
-            critical_by_facility[fac_id] += 1
+    for fc in forecasts.forecasts:
+        if fc.risk_level == "critical":
+            critical_by_facility[fc.facility_id] += 1
 
     facilities: list[Facility] = []
     for fac in store.facilities:
@@ -150,3 +139,4 @@ def upload_inventory_csv(
         filename=filename,
         scenario_name=scenario_name,
     )
+

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.api.routes import facilities, health, inventory
+from app.api.routes import expiry, facilities, forecast, health, inventory
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -70,8 +70,11 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(facilities.router, prefix="/api")
     app.include_router(inventory.router, prefix="/api")
+    app.include_router(forecast.router, prefix="/api")
+    app.include_router(expiry.router, prefix="/api")
 
     return app
 
 
 app = create_app()
+
