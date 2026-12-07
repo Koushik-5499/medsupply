@@ -1,0 +1,166 @@
+/* MedSupply Design System Tokens — Light & Dark Healthcare-Tech Themes */
+
+:root {
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    Oxygen, Ubuntu, Cantarell, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Radii */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-full: 9999px;
+
+  /* Layout Dimensions */
+  --sidebar-width: 260px;
+  --topbar-height: 64px;
+
+  /* Z-index layers */
+  --z-sidebar: 30;
+  --z-topbar: 20;
+  --z-backdrop: 40;
+  --z-dialog: 50;
+  --z-skip: 100;
+
+  /* Motion */
+  --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-base: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Dark Healthcare-Tech Default Theme */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: #09111e;
+  --bg-surface: #101b2d;
+  --bg-surface-elevated: #16243a;
+  --bg-surface-hover: #1d2f4b;
+  --bg-inset: #0b1524;
+
+  --text-primary: #f1f6fc;
+  --text-secondary: #b4c4d9;
+  --text-muted: #8fa3bf;
+
+  --border-subtle: #22344f;
+  --border-strong: #344d73;
+
+  --brand-primary: #2dd4bf;
+  --brand-primary-hover: #5eead4;
+  --brand-primary-text: #042f2e;
+  --brand-soft-bg: rgba(45, 212, 191, 0.14);
+  --brand-soft-text: #5eead4;
+  --brand-glow: rgba(45, 212, 191, 0.22);
+
+  --focus-ring: #38bdf8;
+
+  /* Risk Colors — WCAG AA contrast on badge & card surfaces */
+  --risk-critical-bg: rgba(239, 68, 68, 0.18);
+  --risk-critical-border: rgba(248, 113, 113, 0.55);
+  --risk-critical-text: #fca5a5;
+  --risk-critical-solid: #ef4444;
+
+  --risk-high-bg: rgba(249, 115, 22, 0.18);
+  --risk-high-border: rgba(251, 146, 60, 0.55);
+  --risk-high-text: #fdba74;
+  --risk-high-solid: #f97316;
+
+  --risk-medium-bg: rgba(234, 179, 8, 0.16);
+  --risk-medium-border: rgba(250, 204, 21, 0.5);
+  --risk-medium-text: #fde047;
+  --risk-medium-solid: #eab308;
+
+  --risk-low-bg: rgba(16, 185, 129, 0.18);
+  --risk-low-border: rgba(52, 211, 153, 0.5);
+  --risk-low-text: #6ee7b7;
+  --risk-low-solid: #10b981;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.65);
+
+  --skeleton-base: #16243a;
+  --skeleton-highlight: #223554;
+}
+
+/* Light Clinical Theme */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-canvas: #f4f7fb;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f8fafd;
+  --bg-surface-hover: #edf2f8;
+  --bg-inset: #eef3f9;
+
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+
+  --border-subtle: #d5e0ec;
+  --border-strong: #94a3b8;
+
+  --brand-primary: #0f766e;
+  --brand-primary-hover: #115e59;
+  --brand-primary-text: #ffffff;
+  --brand-soft-bg: #ccfbf1;
+  --brand-soft-text: #115e59;
+  --brand-glow: rgba(15, 118, 110, 0.14);
+
+  --focus-ring: #0284c7;
+
+  /* Risk Colors — WCAG AA >= 4.5:1 contrast */
+  --risk-critical-bg: #fee2e2;
+  --risk-critical-border: #f87171;
+  --risk-critical-text: #991b1b;
+  --risk-critical-solid: #dc2626;
+
+  --risk-high-bg: #ffedd5;
+  --risk-high-border: #fb923c;
+  --risk-high-text: #9a3412;
+  --risk-high-solid: #ea580c;
+
+  --risk-medium-bg: #fef9c3;
+  --risk-medium-border: #eab308;
+  --risk-medium-text: #854d0e;
+  --risk-medium-solid: #ca8a04;
+
+  --risk-low-bg: #d1fae5;
+  --risk-low-border: #34d399;
+  --risk-low-text: #065f46;
+  --risk-low-solid: #059669;
+
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.18);
+
+  --skeleton-base: #e2e8f0;
+  --skeleton-highlight: #f1f5f9;
+}

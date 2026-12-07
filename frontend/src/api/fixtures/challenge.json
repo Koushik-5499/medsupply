@@ -1,0 +1,2910 @@
+{
+  "scenario": "challenge",
+  "as_of_date": "2026-12-07",
+  "facilities": {
+    "scenario": "challenge",
+    "as_of_date": "2026-12-07",
+    "count": 3,
+    "facilities": [
+      {
+        "facility_id": "FAC-A",
+        "name": "Facility A \u2014 Primary Health Clinic",
+        "facility_type": "clinic",
+        "region": "North Sector",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "cold_chain": false,
+        "storage_capacity_units": 500,
+        "total_stock_units": 105,
+        "critical_alerts": 1,
+        "distances_km": {
+          "FAC-A": 0.0,
+          "FAC-B": 45.9,
+          "FAC-C": 61.8
+        },
+        "transit_hours": {
+          "FAC-A": 0.0,
+          "FAC-B": 1.5,
+          "FAC-C": 2.1
+        }
+      },
+      {
+        "facility_id": "FAC-B",
+        "name": "Facility B \u2014 District Health Hub",
+        "facility_type": "health_center",
+        "region": "Central Sector",
+        "lat": 13.245,
+        "lng": 77.785,
+        "cold_chain": true,
+        "storage_capacity_units": 1200,
+        "total_stock_units": 125,
+        "critical_alerts": 0,
+        "distances_km": {
+          "FAC-A": 45.9,
+          "FAC-B": 0.0,
+          "FAC-C": 78.0
+        },
+        "transit_hours": {
+          "FAC-A": 1.5,
+          "FAC-B": 0.0,
+          "FAC-C": 2.6
+        }
+      },
+      {
+        "facility_id": "FAC-C",
+        "name": "Facility C \u2014 Sub-District Clinic",
+        "facility_type": "clinic",
+        "region": "South Sector",
+        "lat": 12.712,
+        "lng": 77.965,
+        "cold_chain": false,
+        "storage_capacity_units": 800,
+        "total_stock_units": 155,
+        "critical_alerts": 0,
+        "distances_km": {
+          "FAC-A": 61.8,
+          "FAC-B": 78.0,
+          "FAC-C": 0.0
+        },
+        "transit_hours": {
+          "FAC-A": 2.1,
+          "FAC-B": 2.6,
+          "FAC-C": 0.0
+        }
+      }
+    ]
+  },
+  "inventory": {
+    "scenario": "challenge",
+    "as_of_date": "2026-12-07",
+    "count": 9,
+    "items": [
+      {
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "generic_name": "Amoxicillin 500mg Capsules",
+        "category": "Antibiotic",
+        "unit": "tablets",
+        "cold_chain_required": false,
+        "total_quantity": 5,
+        "earliest_expiry_date": "2027-06-15",
+        "batches": [
+          {
+            "batch_id": "BAT-AX-01",
+            "quantity": 5,
+            "expiry_date": "2027-06-15",
+            "days_to_expiry": 190,
+            "received_date": "2026-10-15"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "generic_name": "Oral Rehydration Salts (ORS)",
+        "category": "Electrolyte",
+        "unit": "sachets",
+        "cold_chain_required": false,
+        "total_quantity": 80,
+        "earliest_expiry_date": "2026-12-25",
+        "batches": [
+          {
+            "batch_id": "BAT-AY-01",
+            "quantity": 35,
+            "expiry_date": "2026-12-25",
+            "days_to_expiry": 18,
+            "received_date": "2026-06-25"
+          },
+          {
+            "batch_id": "BAT-AY-02",
+            "quantity": 45,
+            "expiry_date": "2027-07-15",
+            "days_to_expiry": 220,
+            "received_date": "2026-11-12"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "generic_name": "Paracetamol 500mg Tablets",
+        "category": "Analgesic",
+        "unit": "tablets",
+        "cold_chain_required": false,
+        "total_quantity": 20,
+        "earliest_expiry_date": "2027-05-01",
+        "batches": [
+          {
+            "batch_id": "BAT-AZ-01",
+            "quantity": 20,
+            "expiry_date": "2027-05-01",
+            "days_to_expiry": 145,
+            "received_date": "2026-10-25"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "generic_name": "Amoxicillin 500mg Capsules",
+        "category": "Antibiotic",
+        "unit": "tablets",
+        "cold_chain_required": false,
+        "total_quantity": 100,
+        "earliest_expiry_date": "2026-12-22",
+        "batches": [
+          {
+            "batch_id": "BAT-BX-01",
+            "quantity": 45,
+            "expiry_date": "2026-12-22",
+            "days_to_expiry": 15,
+            "received_date": "2026-06-22"
+          },
+          {
+            "batch_id": "BAT-BX-02",
+            "quantity": 55,
+            "expiry_date": "2027-06-05",
+            "days_to_expiry": 180,
+            "received_date": "2026-11-05"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "generic_name": "Oral Rehydration Salts (ORS)",
+        "category": "Electrolyte",
+        "unit": "sachets",
+        "cold_chain_required": false,
+        "total_quantity": 10,
+        "earliest_expiry_date": "2027-04-18",
+        "batches": [
+          {
+            "batch_id": "BAT-BY-01",
+            "quantity": 10,
+            "expiry_date": "2027-04-18",
+            "days_to_expiry": 132,
+            "received_date": "2026-10-18"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "generic_name": "Paracetamol 500mg Tablets",
+        "category": "Analgesic",
+        "unit": "tablets",
+        "cold_chain_required": false,
+        "total_quantity": 15,
+        "earliest_expiry_date": "2027-03-30",
+        "batches": [
+          {
+            "batch_id": "BAT-BZ-01",
+            "quantity": 15,
+            "expiry_date": "2027-03-30",
+            "days_to_expiry": 113,
+            "received_date": "2026-10-10"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "generic_name": "Amoxicillin 500mg Capsules",
+        "category": "Antibiotic",
+        "unit": "tablets",
+        "cold_chain_required": false,
+        "total_quantity": 20,
+        "earliest_expiry_date": "2027-05-10",
+        "batches": [
+          {
+            "batch_id": "BAT-CX-01",
+            "quantity": 20,
+            "expiry_date": "2027-05-10",
+            "days_to_expiry": 154,
+            "received_date": "2026-10-20"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "generic_name": "Oral Rehydration Salts (ORS)",
+        "category": "Electrolyte",
+        "unit": "sachets",
+        "cold_chain_required": false,
+        "total_quantity": 15,
+        "earliest_expiry_date": "2027-04-20",
+        "batches": [
+          {
+            "batch_id": "BAT-CY-01",
+            "quantity": 15,
+            "expiry_date": "2027-04-20",
+            "days_to_expiry": 134,
+            "received_date": "2026-10-22"
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "generic_name": "Paracetamol 500mg Tablets",
+        "category": "Analgesic",
+        "unit": "tablets",
+        "cold_chain_required": false,
+        "total_quantity": 120,
+        "earliest_expiry_date": "2026-12-27",
+        "batches": [
+          {
+            "batch_id": "BAT-CZ-01",
+            "quantity": 50,
+            "expiry_date": "2026-12-27",
+            "days_to_expiry": 20,
+            "received_date": "2026-06-27"
+          },
+          {
+            "batch_id": "BAT-CZ-02",
+            "quantity": 70,
+            "expiry_date": "2027-08-10",
+            "days_to_expiry": 246,
+            "received_date": "2026-11-18"
+          }
+        ]
+      }
+    ]
+  },
+  "forecast": {
+    "scenario": "challenge",
+    "as_of_date": "2026-12-07",
+    "window_days": 60,
+    "summary": {
+      "critical": 1,
+      "high": 2,
+      "medium": 3,
+      "low": 3
+    },
+    "forecasts": [
+      {
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "current_stock": 5,
+        "avg_daily_consumption": 1.25,
+        "recent_14d_avg": 1.29,
+        "consumption_trend": "stable",
+        "days_to_stockout": 4.0,
+        "predicted_stockout_date": "2026-12-11",
+        "risk_level": "critical",
+        "confidence": 0.92,
+        "history_days_used": 60,
+        "projected_consumption_30d": 38,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 2
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "current_stock": 10,
+        "avg_daily_consumption": 1.25,
+        "recent_14d_avg": 1.21,
+        "consumption_trend": "stable",
+        "days_to_stockout": 8.0,
+        "predicted_stockout_date": "2026-12-15",
+        "risk_level": "high",
+        "confidence": 0.92,
+        "history_days_used": 60,
+        "projected_consumption_30d": 38,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 1
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "current_stock": 15,
+        "avg_daily_consumption": 1.5,
+        "recent_14d_avg": 1.5,
+        "consumption_trend": "stable",
+        "days_to_stockout": 10.0,
+        "predicted_stockout_date": "2026-12-17",
+        "risk_level": "high",
+        "confidence": 0.92,
+        "history_days_used": 60,
+        "projected_consumption_30d": 45,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 1
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "current_stock": 20,
+        "avg_daily_consumption": 1.0,
+        "recent_14d_avg": 1.0,
+        "consumption_trend": "stable",
+        "days_to_stockout": 20.0,
+        "predicted_stockout_date": "2026-12-27",
+        "risk_level": "medium",
+        "confidence": 0.88,
+        "history_days_used": 60,
+        "projected_consumption_30d": 30,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 0
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "current_stock": 20,
+        "avg_daily_consumption": 1.0,
+        "recent_14d_avg": 1.0,
+        "consumption_trend": "stable",
+        "days_to_stockout": 20.0,
+        "predicted_stockout_date": "2026-12-27",
+        "risk_level": "medium",
+        "confidence": 0.88,
+        "history_days_used": 60,
+        "projected_consumption_30d": 30,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 2
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "current_stock": 15,
+        "avg_daily_consumption": 0.75,
+        "recent_14d_avg": 0.79,
+        "consumption_trend": "stable",
+        "days_to_stockout": 20.0,
+        "predicted_stockout_date": "2026-12-27",
+        "risk_level": "medium",
+        "confidence": 0.89,
+        "history_days_used": 60,
+        "projected_consumption_30d": 23,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 0
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 1
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "current_stock": 100,
+        "avg_daily_consumption": 2.0,
+        "recent_14d_avg": 2.07,
+        "consumption_trend": "stable",
+        "days_to_stockout": 50.0,
+        "predicted_stockout_date": "2027-01-26",
+        "risk_level": "low",
+        "confidence": 0.92,
+        "history_days_used": 60,
+        "projected_consumption_30d": 60,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 2
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "current_stock": 80,
+        "avg_daily_consumption": 1.5,
+        "recent_14d_avg": 1.5,
+        "consumption_trend": "stable",
+        "days_to_stockout": 53.3,
+        "predicted_stockout_date": "2027-01-29",
+        "risk_level": "low",
+        "confidence": 0.92,
+        "history_days_used": 60,
+        "projected_consumption_30d": 45,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 2
+          }
+        ]
+      },
+      {
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "current_stock": 120,
+        "avg_daily_consumption": 2.0,
+        "recent_14d_avg": 2.0,
+        "consumption_trend": "stable",
+        "days_to_stockout": 60.0,
+        "predicted_stockout_date": "2027-02-05",
+        "risk_level": "low",
+        "confidence": 0.92,
+        "history_days_used": 60,
+        "projected_consumption_30d": 60,
+        "history": [
+          {
+            "date": "2026-10-09",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-10",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-11",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-12",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-13",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-14",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-15",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-16",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-17",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-18",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-19",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-20",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-21",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-22",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-23",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-24",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-25",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-26",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-27",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-10-28",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-10-29",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-30",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-10-31",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-01",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-02",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-03",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-04",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-05",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-06",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-07",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-08",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-09",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-10",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-11",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-12",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-13",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-14",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-15",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-16",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-17",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-18",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-19",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-20",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-21",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-22",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-23",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-24",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-25",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-26",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-27",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-11-28",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-11-29",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-11-30",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-01",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-02",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-03",
+            "units_consumed": 3
+          },
+          {
+            "date": "2026-12-04",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-05",
+            "units_consumed": 2
+          },
+          {
+            "date": "2026-12-06",
+            "units_consumed": 1
+          },
+          {
+            "date": "2026-12-07",
+            "units_consumed": 3
+          }
+        ]
+      }
+    ]
+  },
+  "expiry": {
+    "scenario": "challenge",
+    "as_of_date": "2026-12-07",
+    "horizon_days": 30,
+    "summary": {
+      "at_risk_batches": 3,
+      "total_units_likely_to_expire": 33,
+      "estimated_wastage_value_usd": 10.65
+    },
+    "batches": [
+      {
+        "batch_id": "BAT-BX-01",
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "quantity": 45,
+        "expiry_date": "2026-12-22",
+        "days_to_expiry": 15,
+        "avg_daily_consumption": 2.0,
+        "projected_usage_before_expiry": 30,
+        "units_likely_to_expire": 15,
+        "risk_level": "high",
+        "estimated_wastage_value_usd": 6.75,
+        "suggested_action": "Transfer 15 units from batch BAT-BX-01 to Facility A \u2014 Primary Health Clinic (critical 4.0d risk) before 2026-12-11."
+      },
+      {
+        "batch_id": "BAT-AY-01",
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "quantity": 35,
+        "expiry_date": "2026-12-25",
+        "days_to_expiry": 18,
+        "avg_daily_consumption": 1.5,
+        "projected_usage_before_expiry": 27,
+        "units_likely_to_expire": 8,
+        "risk_level": "medium",
+        "estimated_wastage_value_usd": 2.4,
+        "suggested_action": "Transfer 10 units from batch BAT-AY-01 to Facility B \u2014 District Health Hub (high 8.0d risk) before 2026-12-15."
+      },
+      {
+        "batch_id": "BAT-CZ-01",
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "quantity": 50,
+        "expiry_date": "2026-12-27",
+        "days_to_expiry": 20,
+        "avg_daily_consumption": 2.0,
+        "projected_usage_before_expiry": 40,
+        "units_likely_to_expire": 10,
+        "risk_level": "medium",
+        "estimated_wastage_value_usd": 1.5,
+        "suggested_action": "Transfer 15 units from batch BAT-CZ-01 to Facility B \u2014 District Health Hub (high 10.0d risk) before 2026-12-17."
+      }
+    ]
+  },
+  "redistribution": {
+    "scenario": "challenge",
+    "as_of_date": "2026-12-07",
+    "summary": {
+      "total": 3,
+      "pending": 3,
+      "approved": 0,
+      "rejected": 0,
+      "total_units_proposed": 40,
+      "total_expiry_units_saved": 33
+    },
+    "proposals": [
+      {
+        "id": "RED-CHAL-001",
+        "from_facility": "FAC-B",
+        "from_facility_name": "Facility B \u2014 District Health Hub",
+        "to_facility": "FAC-A",
+        "to_facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine": "MED-X",
+        "medicine_name": "Medicine X",
+        "batch_id": "BAT-BX-01",
+        "quantity": 15,
+        "distance_km": 45.9,
+        "transit_hours": 1.5,
+        "expiry_benefit": 15,
+        "expiry_benefit_summary": "Rescues 15 units in BAT-BX-01 from expiring on 2026-12-22.",
+        "cold_chain_required": false,
+        "cold_chain_verified": true,
+        "status": "pending",
+        "priority_score": 89.5,
+        "reasons": [
+          "Facility A \u2014 Primary Health Clinic has 5 units of Medicine X (4.0 days cover at 1.25/day, critical risk).",
+          "Facility B \u2014 District Health Hub holds 100 units (50.0 days cover) with 15 units in BAT-BX-01 expiring on 2026-12-22.",
+          "1.5h road transit (45.9 km) extends Facility A \u2014 Primary Health Clinic cover to 16.0 days."
+        ],
+        "created_at": "2026-12-07T00:00:00Z",
+        "decided_at": null,
+        "decision_note": null
+      },
+      {
+        "id": "RED-CHAL-003",
+        "from_facility": "FAC-C",
+        "from_facility_name": "Facility C \u2014 Sub-District Clinic",
+        "to_facility": "FAC-B",
+        "to_facility_name": "Facility B \u2014 District Health Hub",
+        "medicine": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "batch_id": "BAT-CZ-01",
+        "quantity": 15,
+        "distance_km": 78.0,
+        "transit_hours": 2.6,
+        "expiry_benefit": 10,
+        "expiry_benefit_summary": "Rescues 10 units in BAT-CZ-01 from expiring on 2026-12-27.",
+        "cold_chain_required": false,
+        "cold_chain_verified": true,
+        "status": "pending",
+        "priority_score": 59.8,
+        "reasons": [
+          "Facility B \u2014 District Health Hub has 15 units of Medicine Z (10.0 days cover at 1.5/day, high risk).",
+          "Facility C \u2014 Sub-District Clinic holds 120 units (60.0 days cover) with 10 units in BAT-CZ-01 expiring on 2026-12-27.",
+          "2.6h road transit (78.0 km) extends Facility B \u2014 District Health Hub cover to 20.0 days."
+        ],
+        "created_at": "2026-12-07T00:00:00Z",
+        "decided_at": null,
+        "decision_note": null
+      },
+      {
+        "id": "RED-CHAL-002",
+        "from_facility": "FAC-A",
+        "from_facility_name": "Facility A \u2014 Primary Health Clinic",
+        "to_facility": "FAC-B",
+        "to_facility_name": "Facility B \u2014 District Health Hub",
+        "medicine": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "batch_id": "BAT-AY-01",
+        "quantity": 10,
+        "distance_km": 45.9,
+        "transit_hours": 1.5,
+        "expiry_benefit": 8,
+        "expiry_benefit_summary": "Rescues 8 units in BAT-AY-01 from expiring on 2026-12-25.",
+        "cold_chain_required": false,
+        "cold_chain_verified": true,
+        "status": "pending",
+        "priority_score": 59.0,
+        "reasons": [
+          "Facility B \u2014 District Health Hub has 10 units of Medicine Y (8.0 days cover at 1.25/day, high risk).",
+          "Facility A \u2014 Primary Health Clinic holds 80 units (53.3 days cover) with 8 units in BAT-AY-01 expiring on 2026-12-25.",
+          "1.5h road transit (45.9 km) extends Facility B \u2014 District Health Hub cover to 16.0 days."
+        ],
+        "created_at": "2026-12-07T00:00:00Z",
+        "decided_at": null,
+        "decision_note": null
+      }
+    ]
+  },
+  "procurement": {
+    "scenario": "challenge",
+    "as_of_date": "2026-12-07",
+    "summary": {
+      "total_recommendations": 6,
+      "immediate_orders": 3,
+      "total_recommended_units": 160,
+      "estimated_total_cost_usd": 48.6
+    },
+    "recommendations": [
+      {
+        "id": "PROC-CHAL-001",
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "current_stock": 5,
+        "effective_stock_after_transfers": 20,
+        "avg_daily_consumption": 1.25,
+        "reorder_point": 18,
+        "recommended_quantity": 42,
+        "order_by_date": "2026-12-07",
+        "lead_time_days": 7,
+        "safety_stock_days": 7,
+        "target_cover_days": 30,
+        "urgency": "immediate",
+        "estimated_cost_usd": 18.9,
+        "notes": "Stock (5) is below reorder point (18) with 7-day supplier lead time."
+      },
+      {
+        "id": "PROC-CHAL-002",
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "current_stock": 10,
+        "effective_stock_after_transfers": 20,
+        "avg_daily_consumption": 1.25,
+        "reorder_point": 15,
+        "recommended_quantity": 34,
+        "order_by_date": "2026-12-07",
+        "lead_time_days": 5,
+        "safety_stock_days": 7,
+        "target_cover_days": 30,
+        "urgency": "immediate",
+        "estimated_cost_usd": 10.2,
+        "notes": "Stock (10) is below reorder point (15) with 5-day supplier lead time."
+      },
+      {
+        "id": "PROC-CHAL-003",
+        "facility_id": "FAC-B",
+        "facility_name": "Facility B \u2014 District Health Hub",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "current_stock": 15,
+        "effective_stock_after_transfers": 30,
+        "avg_daily_consumption": 1.5,
+        "reorder_point": 20,
+        "recommended_quantity": 39,
+        "order_by_date": "2026-12-07",
+        "lead_time_days": 6,
+        "safety_stock_days": 7,
+        "target_cover_days": 30,
+        "urgency": "immediate",
+        "estimated_cost_usd": 5.85,
+        "notes": "Stock (15) is below reorder point (20) with 6-day supplier lead time."
+      },
+      {
+        "id": "PROC-CHAL-004",
+        "facility_id": "FAC-A",
+        "facility_name": "Facility A \u2014 Primary Health Clinic",
+        "medicine_id": "MED-Z",
+        "medicine_name": "Medicine Z",
+        "current_stock": 20,
+        "effective_stock_after_transfers": 20,
+        "avg_daily_consumption": 1.0,
+        "reorder_point": 13,
+        "recommended_quantity": 16,
+        "order_by_date": "2026-12-14",
+        "lead_time_days": 6,
+        "safety_stock_days": 7,
+        "target_cover_days": 30,
+        "urgency": "soon",
+        "estimated_cost_usd": 2.4,
+        "notes": "Stock will reach reorder point (13) in 7 days."
+      },
+      {
+        "id": "PROC-CHAL-005",
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-X",
+        "medicine_name": "Medicine X",
+        "current_stock": 20,
+        "effective_stock_after_transfers": 20,
+        "avg_daily_consumption": 1.0,
+        "reorder_point": 14,
+        "recommended_quantity": 17,
+        "order_by_date": "2026-12-13",
+        "lead_time_days": 7,
+        "safety_stock_days": 7,
+        "target_cover_days": 30,
+        "urgency": "soon",
+        "estimated_cost_usd": 7.65,
+        "notes": "Stock will reach reorder point (14) in 6 days."
+      },
+      {
+        "id": "PROC-CHAL-006",
+        "facility_id": "FAC-C",
+        "facility_name": "Facility C \u2014 Sub-District Clinic",
+        "medicine_id": "MED-Y",
+        "medicine_name": "Medicine Y",
+        "current_stock": 15,
+        "effective_stock_after_transfers": 15,
+        "avg_daily_consumption": 0.75,
+        "reorder_point": 9,
+        "recommended_quantity": 12,
+        "order_by_date": "2026-12-15",
+        "lead_time_days": 5,
+        "safety_stock_days": 7,
+        "target_cover_days": 30,
+        "urgency": "soon",
+        "estimated_cost_usd": 3.6,
+        "notes": "Stock will reach reorder point (9) in 8 days."
+      }
+    ]
+  }
+}
