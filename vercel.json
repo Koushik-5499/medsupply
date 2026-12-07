@@ -43,7 +43,7 @@
         },
         {
           "key": "Referrer-Policy",
-          "value": "no-referrer"
+          "value": "strict-origin-when-cross-origin"
         },
         {
           "key": "Permissions-Policy",
@@ -58,6 +58,10 @@
     {
       "source": "/api/(.*)",
       "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
         {
           "key": "Cache-Control",
           "value": "no-store"

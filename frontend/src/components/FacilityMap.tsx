@@ -265,6 +265,7 @@ export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 18,
+        referrerPolicy: 'strict-origin-when-cross-origin',
       }).addTo(map);
 
       const latLngs: L.LatLngTuple[] = [];

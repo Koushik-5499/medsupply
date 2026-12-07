@@ -53,6 +53,12 @@ function attachRuntimeTrackers(
 
   page.on('response', (res) => {
     const url = res.url();
+    if (url.includes('tile.openstreetmap.org')) {
+      if (res.status() === 403) {
+        tracker.unexpectedNetworkFailures.push(`403 Blocked OSM tile ${res.url()}`);
+      }
+      return;
+    }
     if (!url.startsWith(BACKEND_ORIGIN) && !url.startsWith(FRONTEND_ORIGIN)) {
       return;
     }

@@ -93,6 +93,7 @@ def test_single_origin_spa_serving_and_path_traversal_protection(tmp_path: Path)
         assert root_res.status_code == 200
         assert "MedSupply SPA" in root_res.text
         assert "script-src 'self'" in root_res.headers["content-security-policy"]
+        assert root_res.headers["referrer-policy"] == "strict-origin-when-cross-origin"
         assert root_res.headers["cache-control"] == "no-cache"
 
         # Client-side route falls back cleanly to index.html
