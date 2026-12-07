@@ -1,0 +1,61 @@
+from dataclasses import dataclass, field
+from datetime import date
+
+from app.models.common import FacilityType, ScenarioId
+
+
+@dataclass(slots=True)
+class FacilityRecord:
+    facility_id: str
+    name: str
+    facility_type: FacilityType
+    region: str
+    lat: float
+    lng: float
+    cold_chain: bool
+    storage_capacity_units: int
+
+
+@dataclass(slots=True)
+class MedicineRecord:
+    medicine_id: str
+    name: str
+    generic_name: str
+    category: str
+    unit: str
+    cold_chain_required: bool
+    lead_time_days: int
+    unit_cost_usd: float
+
+
+@dataclass(slots=True)
+class BatchRecord:
+    facility_id: str
+    medicine_id: str
+    batch_id: str
+    quantity: int
+    expiry_date: date
+    received_date: date
+
+
+@dataclass(slots=True)
+class ConsumptionRecord:
+    date: date
+    facility_id: str
+    medicine_id: str
+    units_consumed: int
+
+
+@dataclass(slots=True)
+class ScenarioStore:
+    scenario: ScenarioId
+    as_of_date: date
+    facilities: list[FacilityRecord]
+    medicines: dict[str, MedicineRecord]
+    batches: list[BatchRecord]
+    consumption: dict[tuple[str, str], list[ConsumptionRecord]] = field(
+        default_factory=dict
+    )
+    distances: dict[tuple[str, str], tuple[float, float]] = field(
+        default_factory=dict
+    )

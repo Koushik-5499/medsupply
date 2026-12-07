@@ -1,0 +1,1 @@
+"""MedSupply FastAPI backend package."""
