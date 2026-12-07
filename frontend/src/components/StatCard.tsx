@@ -10,6 +10,7 @@ export interface StatCardProps {
   icon?: ReactNode;
   accent?: 'brand' | RiskLevel;
   loading?: boolean;
+  headingLevel?: 'h2' | 'h3';
 }
 
 export function StatCard({
@@ -20,11 +21,13 @@ export function StatCard({
   icon,
   accent = 'brand',
   loading = false,
+  headingLevel = 'h2',
 }: StatCardProps) {
+  const Heading = headingLevel;
   return (
     <article className={`stat-card stat-card--accent-${accent}`}>
       <div className="stat-card-header">
-        <h3 className="stat-card-title">{title}</h3>
+        <Heading className="stat-card-title">{title}</Heading>
         {icon ? <span className="stat-card-icon">{icon}</span> : null}
       </div>
 
@@ -44,3 +47,4 @@ export function StatCard({
     </article>
   );
 }
+

@@ -568,12 +568,26 @@ export async function mockUploadInventory(
     });
   }
 
+  const allBaseFacilities = [
+    ...BASE_FIXTURES.challenge.facilities.facilities,
+    ...BASE_FIXTURES.extended.facilities.facilities,
+  ];
+  const allBaseItems = [
+    ...BASE_FIXTURES.challenge.inventory.items,
+    ...BASE_FIXTURES.extended.inventory.items,
+  ];
+  const allBaseForecasts = [
+    ...BASE_FIXTURES.challenge.forecast.forecasts,
+    ...BASE_FIXTURES.extended.forecast.forecasts,
+  ];
+
   const base = cloneDataset(BASE_FIXTURES.challenge);
   const facIndex = Object.fromEntries(
-    base.facilities.facilities.map((f) => [f.facility_id, f])
+    allBaseFacilities.map((f) => [f.facility_id, f])
   );
-  const itemMeta = new Map(
-    base.inventory.items.map((item) => [item.medicine_id, item])
+  const itemMeta = new Map(allBaseItems.map((item) => [item.medicine_id, item]));
+  const forecastMeta = new Map(
+    allBaseForecasts.map((fc) => [`${fc.facility_id}::${fc.medicine_id}`, fc])
   );
 
   const grouped = new Map<string, typeof base.inventory.items[number]>();
@@ -586,6 +600,16 @@ export async function mockUploadInventory(
     const row = Object.fromEntries(headers.map((h, idx) => [h, cols[idx] ?? '']));
     const qty = Number(row.quantity);
 
+    if (!row.facility_id || !row.medicine_id || !row.batch_id) {
+      throw new MockApiError(422, {
+        error: {
+          code: 'INVALID_CSV_FORMAT',
+          message: `Missing required identifier at row ${i + 1}.`,
+          details: { row: i + 1 },
+        },
+      });
+    }
+
     if (!Number.isInteger(qty) || qty < 0) {
       throw new MockApiError(422, {
         error: {
@@ -596,11 +620,18 @@ export async function mockUploadInventory(
       });
     }
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.expiry_date)) {
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(row.expiry_date)
+      ? new Date(`${row.expiry_date}T00:00:00Z`)
+      : null;
+    if (
+      !parsedDate ||
+      Number.isNaN(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== row.expiry_date
+    ) {
       throw new MockApiError(422, {
         error: {
           code: 'INVALID_CSV_FORMAT',
-          message: `Invalid expiry_date '${row.expiry_date}' at row ${i + 1}. Expected YYYY-MM-DD.`,
+          message: `Invalid expiry_date '${row.expiry_date}' at row ${i + 1}. Expected valid YYYY-MM-DD.`,
           details: { row: i + 1, column: 'expiry_date' },
         },
       });
@@ -644,18 +675,99 @@ export async function mockUploadInventory(
     accepted += 1;
   }
 
+  const uploadedItems = Array.from(grouped.values());
+  const uploadedForecasts = uploadedItems.map((item) => {
+    const prev = forecastMeta.get(`${item.facility_id}::${item.medicine_id}`);
+    const avgDaily = prev?.avg_daily_consumption ?? 1.5;
+    const daysToStockout =
+      item.total_quantity <= 0
+        ? 0
+        : avgDaily > 0
+          ? Number((item.total_quantity / avgDaily).toFixed(1))
+          : null;
+    return {
+      facility_id: item.facility_id,
+      facility_name: item.facility_name,
+      medicine_id: item.medicine_id,
+      medicine_name: item.medicine_name,
+      current_stock: item.total_quantity,
+      avg_daily_consumption: avgDaily,
+      recent_14d_avg: prev?.recent_14d_avg ?? avgDaily,
+      consumption_trend: prev?.consumption_trend ?? ('stable' as const),
+      days_to_stockout: daysToStockout,
+      predicted_stockout_date:
+        daysToStockout !== null
+          ? addDays(base.as_of_date, Math.floor(daysToStockout))
+          : null,
+      risk_level: riskFromDays(daysToStockout),
+      confidence: prev?.confidence ?? 0.85,
+      history_days_used: prev?.history_days_used ?? 60,
+      projected_consumption_30d: Math.ceil(avgDaily * 30),
+    };
+  });
+
+  const uniqueFacilities = Array.from(
+    new Set(uploadedItems.map((x) => x.facility_id))
+  );
+  const uploadedFacilities = uniqueFacilities.map((fid, idx) => {
+    const known = facIndex[fid];
+    const facItems = uploadedItems.filter((item) => item.facility_id === fid);
+    const facCritical = uploadedForecasts.filter(
+      (fc) => fc.facility_id === fid && fc.risk_level === 'critical'
+    ).length;
+    return (
+      known
+        ? {
+            ...known,
+            total_stock_units: facItems.reduce((s, x) => s + x.total_quantity, 0),
+            critical_alerts: facCritical,
+          }
+        : {
+            facility_id: fid,
+            name: fid,
+            facility_type: 'clinic' as const,
+            region: 'Uploaded Network',
+            lat: 12.95 + idx * 0.12,
+            lng: 77.55 + idx * 0.14,
+            cold_chain: false,
+            storage_capacity_units: 1000,
+            total_stock_units: facItems.reduce((s, x) => s + x.total_quantity, 0),
+            critical_alerts: facCritical,
+            distances_km: {},
+            transit_hours: {},
+          }
+    );
+  });
+
   base.scenario = scenarioName;
+  base.facilities = {
+    scenario: scenarioName,
+    as_of_date: base.as_of_date,
+    count: uploadedFacilities.length,
+    facilities: uploadedFacilities,
+  };
   base.inventory = {
     scenario: scenarioName,
     as_of_date: base.as_of_date,
-    count: grouped.size,
-    items: Array.from(grouped.values()),
+    count: uploadedItems.length,
+    items: uploadedItems,
+  };
+  base.forecast = {
+    scenario: scenarioName,
+    as_of_date: base.as_of_date,
+    window_days: 60,
+    summary: {
+      critical: uploadedForecasts.filter((f) => f.risk_level === 'critical').length,
+      high: uploadedForecasts.filter((f) => f.risk_level === 'high').length,
+      medium: uploadedForecasts.filter((f) => f.risk_level === 'medium').length,
+      low: uploadedForecasts.filter((f) => f.risk_level === 'low').length,
+    },
+    forecasts: uploadedForecasts,
   };
   store[scenarioName] = base;
   activeScenario = scenarioName;
 
-  const uniqueFacilities = new Set(Array.from(grouped.values()).map((x) => x.facility_id));
-  const uniqueMedicines = new Set(Array.from(grouped.values()).map((x) => x.medicine_id));
+  const uniqueMedicines = new Set(uploadedItems.map((x) => x.medicine_id));
 
   return {
     scenario: scenarioName,
@@ -663,10 +775,11 @@ export async function mockUploadInventory(
     rows_processed: lines.length - 1,
     rows_accepted: accepted,
     rows_rejected: 0,
-    facilities_count: uniqueFacilities.size,
+    facilities_count: uniqueFacilities.length,
     medicines_count: uniqueMedicines.size,
     total_units: totalUnits,
     warnings,
     uploaded_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
   };
 }
+

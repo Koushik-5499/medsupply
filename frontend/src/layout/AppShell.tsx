@@ -143,7 +143,13 @@ export function AppShell() {
               role="group"
               aria-label="Scenario switcher"
             >
-              {SCENARIO_OPTIONS.map((option) => (
+              {(scenario === 'uploaded'
+                ? [
+                    ...SCENARIO_OPTIONS,
+                    { id: 'uploaded' as const, label: 'Uploaded CSV' },
+                  ]
+                : SCENARIO_OPTIONS
+              ).map((option) => (
                 <button
                   key={option.id}
                   type="button"
@@ -181,3 +187,4 @@ export function AppShell() {
     </div>
   );
 }
+

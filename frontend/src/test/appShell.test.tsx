@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +18,8 @@ function renderAppShell(initialPath = '/') {
 describe('AppShell foundation', () => {
   it('renders semantic landmarks, skip link, and all 7 navigation links', async () => {
     const { container } = renderAppShell('/');
+
+    await screen.findByText('Predictive Stockout Forecast');
 
     const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
     expect(skipLink).toHaveAttribute('href', '#main-content');
@@ -47,6 +49,7 @@ describe('AppShell foundation', () => {
 
   it('switches scenario and toggles dark/light theme accessibly', async () => {
     const { container } = renderAppShell('/');
+    await screen.findByText('Predictive Stockout Forecast');
 
     const challengeBtn = screen.getByRole('button', { name: 'Challenge Example' });
     const extendedBtn = screen.getByRole('button', { name: 'Extended' });
@@ -56,7 +59,9 @@ describe('AppShell foundation', () => {
     fireEvent.click(extendedBtn);
     expect(extendedBtn).toHaveAttribute('aria-pressed', 'true');
     expect(challengeBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(within(screen.getByRole('main')).getByText('extended')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(screen.getByRole('main')).getByText('extended')).toBeInTheDocument();
+    });
 
     const themeBtn = screen.getByRole('button', { name: 'Switch to light theme' });
     fireEvent.click(themeBtn);
@@ -68,11 +73,14 @@ describe('AppShell foundation', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('supports keyboard navigation across routes and mobile drawer Escape dismissal', () => {
+  it('supports keyboard navigation across routes and mobile drawer Escape dismissal', async () => {
     renderAppShell('/');
 
     fireEvent.click(screen.getByRole('link', { name: 'Inventory' }));
-    expect(screen.getByRole('heading', { name: 'Inventory', level: 1 })).toBeInTheDocument();
+    await screen.findByRole('heading', {
+      name: 'Inventory Matrix & Batch Explorer',
+      level: 1,
+    });
 
     const openMenuBtn = screen.getByRole('button', { name: 'Open navigation menu' });
     expect(openMenuBtn).toHaveAttribute('aria-expanded', 'false');
