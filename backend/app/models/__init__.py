@@ -1,6 +1,8 @@
 from app.models.analytics import (
     AffectedFacility,
+    ConstraintCheck,
     ConsumptionPoint,
+    DecisionAuditEntry,
     ExplainFactor,
     ExplainRequest,
     ExplainResponse,
@@ -18,6 +20,7 @@ from app.models.analytics import (
     RedistributionProposal,
     RedistributionResponse,
     RedistributionSummary,
+    SkippedProcurement,
 )
 from app.models.common import (
     ApiErrorCode,
@@ -48,9 +51,11 @@ __all__ = [
     "AiProviderStatus",
     "ApiErrorCode",
     "ApiErrorEnvelope",
+    "ConstraintCheck",
     "ConsumptionPoint",
     "ConsumptionTrend",
     "DecisionAction",
+    "DecisionAuditEntry",
     "ErrorDetail",
     "ExplainContextType",
     "ExplainFactor",
@@ -83,5 +88,6 @@ __all__ = [
     "RedistributionSummary",
     "RiskLevel",
     "ScenarioId",
+    "SkippedProcurement",
     "UploadInventoryResponse",
 ]

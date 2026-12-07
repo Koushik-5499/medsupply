@@ -172,6 +172,25 @@ export interface ExpiryResponse {
   batches: ExpiryRiskBatch[];
 }
 
+export interface ConstraintCheck {
+  id: string;
+  label: string;
+  detail: string;
+  passed: boolean;
+}
+
+export interface DecisionAuditEntry {
+  proposal_id: string;
+  decision: DecisionAction;
+  decided_by: string;
+  decided_at: string;
+  note?: string | null;
+  from_facility: string;
+  to_facility: string;
+  medicine: string;
+  quantity: number;
+}
+
 export interface RedistributionProposal {
   id: string;
   from_facility: string;
@@ -191,6 +210,7 @@ export interface RedistributionProposal {
   status: ProposalStatus;
   priority_score: number;
   reasons: string[];
+  constraint_checks?: ConstraintCheck[];
   created_at: string;
   decided_at: string | null;
   decision_note: string | null;
@@ -210,6 +230,7 @@ export interface RedistributionResponse {
   as_of_date: string;
   summary: RedistributionSummary;
   proposals: RedistributionProposal[];
+  audit_log?: DecisionAuditEntry[];
 }
 
 export interface RedistributionDecisionRequest {
@@ -244,8 +265,20 @@ export interface ProcurementRecommendation {
   safety_stock_days: number;
   target_cover_days: number;
   urgency: ProcurementUrgency;
+  urgent?: boolean;
   estimated_cost_usd: number;
   notes: string;
+}
+
+export interface SkippedProcurement {
+  facility_id: string;
+  facility_name: string;
+  medicine_id: string;
+  medicine_name: string;
+  current_stock: number;
+  incoming_transfer_units: number;
+  reorder_point: number;
+  reason: string;
 }
 
 export interface ProcurementSummary {
@@ -253,6 +286,7 @@ export interface ProcurementSummary {
   immediate_orders: number;
   total_recommended_units: number;
   estimated_total_cost_usd: number;
+  skipped_due_to_transfers?: number;
 }
 
 export interface ProcurementResponse {
@@ -260,6 +294,7 @@ export interface ProcurementResponse {
   as_of_date: string;
   summary: ProcurementSummary;
   recommendations: ProcurementRecommendation[];
+  skipped_recommendations?: SkippedProcurement[];
 }
 
 export interface ExplainRequest {

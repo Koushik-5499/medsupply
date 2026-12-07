@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.models.analytics import DecisionAuditEntry, RedistributionProposal
 from app.models.common import FacilityType, ScenarioId
 
 
@@ -59,3 +60,6 @@ class ScenarioStore:
     distances: dict[tuple[str, str], tuple[float, float]] = field(
         default_factory=dict
     )
+    proposals: list[RedistributionProposal] | None = None
+    audit_log: list[DecisionAuditEntry] = field(default_factory=list)
+

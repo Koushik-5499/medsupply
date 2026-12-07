@@ -78,6 +78,25 @@ class ExpiryResponse(ContractModel):
     batches: list[ExpiryRiskBatch]
 
 
+class ConstraintCheck(ContractModel):
+    id: str
+    label: str
+    detail: str
+    passed: bool
+
+
+class DecisionAuditEntry(ContractModel):
+    proposal_id: str
+    decision: DecisionAction
+    decided_by: str
+    decided_at: str
+    note: str | None = None
+    from_facility: str
+    to_facility: str
+    medicine: str
+    quantity: int
+
+
 class RedistributionProposal(ContractModel):
     id: str
     from_facility: str
@@ -97,6 +116,7 @@ class RedistributionProposal(ContractModel):
     status: ProposalStatus
     priority_score: float
     reasons: list[str]
+    constraint_checks: list[ConstraintCheck] = Field(default_factory=list)
     created_at: str
     decided_at: str | None = None
     decision_note: str | None = None
@@ -116,6 +136,7 @@ class RedistributionResponse(ContractModel):
     as_of_date: str
     summary: RedistributionSummary
     proposals: list[RedistributionProposal]
+    audit_log: list[DecisionAuditEntry] = Field(default_factory=list)
 
 
 class RedistributionDecisionRequest(ContractModel):
@@ -150,8 +171,20 @@ class ProcurementRecommendation(ContractModel):
     safety_stock_days: int
     target_cover_days: int
     urgency: ProcurementUrgency
+    urgent: bool = False
     estimated_cost_usd: float
     notes: str
+
+
+class SkippedProcurement(ContractModel):
+    facility_id: str
+    facility_name: str
+    medicine_id: str
+    medicine_name: str
+    current_stock: int
+    incoming_transfer_units: int
+    reorder_point: int
+    reason: str
 
 
 class ProcurementSummary(ContractModel):
@@ -159,6 +192,7 @@ class ProcurementSummary(ContractModel):
     immediate_orders: int
     total_recommended_units: int
     estimated_total_cost_usd: float
+    skipped_due_to_transfers: int = 0
 
 
 class ProcurementResponse(ContractModel):
@@ -166,6 +200,7 @@ class ProcurementResponse(ContractModel):
     as_of_date: str
     summary: ProcurementSummary
     recommendations: list[ProcurementRecommendation]
+    skipped_recommendations: list[SkippedProcurement] = Field(default_factory=list)
 
 
 class ExplainRequest(ContractModel):
@@ -211,3 +246,4 @@ class ExplainResponse(ContractModel):
     factors: list[ExplainFactor]
     source: ExplainSource
     generated_at: str
+

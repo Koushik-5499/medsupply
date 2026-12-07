@@ -1,0 +1,64 @@
+from fastapi import APIRouter, Depends, Query
+
+from app.api.dependencies import get_repository, get_risk_thresholds
+from app.core.security import verify_api_secret
+from app.data.repository import InMemorySupplyRepository
+from app.models.analytics import (
+    RedistributionDecisionRequest,
+    RedistributionDecisionResponse,
+    RedistributionResponse,
+)
+from app.models.common import ProposalStatus, ScenarioId
+from app.services.forecasting import RiskThresholds
+from app.services.redistribution import (
+    apply_redistribution_decision,
+    build_redistribution_response,
+)
+
+router = APIRouter(
+    tags=["Redistribution"], dependencies=[Depends(verify_api_secret)]
+)
+
+
+@router.get(
+    "/redistribution",
+    response_model=RedistributionResponse,
+    summary="List prioritized medicine redistribution proposals and decision audit log",
+)
+async def get_redistribution(
+    scenario: ScenarioId | None = Query(default=None),
+    status_filter: ProposalStatus | None = Query(default=None, alias="status"),
+    facility_id: str | None = Query(default=None),
+    medicine_id: str | None = Query(default=None),
+    repo: InMemorySupplyRepository = Depends(get_repository),
+    thresholds: RiskThresholds = Depends(get_risk_thresholds),
+) -> RedistributionResponse:
+    store = repo.get_store(scenario)
+    return build_redistribution_response(
+        store,
+        status_filter=status_filter,
+        facility_id=facility_id,
+        medicine_id=medicine_id,
+        thresholds=thresholds,
+    )
+
+
+@router.post(
+    "/redistribution/{id}/decision",
+    response_model=RedistributionDecisionResponse,
+    summary="Approve or reject a pending redistribution proposal",
+)
+async def decide_redistribution(
+    id: str,
+    payload: RedistributionDecisionRequest,
+    scenario: ScenarioId | None = Query(default=None),
+    repo: InMemorySupplyRepository = Depends(get_repository),
+    thresholds: RiskThresholds = Depends(get_risk_thresholds),
+) -> RedistributionDecisionResponse:
+    store = repo.get_store(scenario)
+    return apply_redistribution_decision(
+        store,
+        id,
+        payload,
+        thresholds=thresholds,
+    )

@@ -1,0 +1,309 @@
+from datetime import date, datetime, timezone
+
+from fastapi.testclient import TestClient
+
+from app.data.records import (
+    BatchRecord,
+    ConsumptionRecord,
+    FacilityRecord,
+    MedicineRecord,
+    ScenarioStore,
+)
+from app.models.analytics import RedistributionDecisionRequest
+from app.services.forecasting import RiskThresholds
+from app.services.redistribution import (
+    RedistributionConfig,
+    apply_redistribution_decision,
+    generate_redistribution_proposals,
+)
+
+
+def _make_store(
+    *,
+    donor_cold_chain: bool = True,
+    recipient_cold_chain: bool = True,
+    cold_chain_required: bool = False,
+    donor_stock: int = 100,
+    donor_expiry: date = date(2026, 12, 22),
+    recipient_stock: int = 5,
+    transit_hours: float = 2.0,
+) -> ScenarioStore:
+    as_of = date(2026, 12, 7)
+    fac_a = FacilityRecord(
+        facility_id="FAC-REC",
+        name="Clinic Alpha",
+        facility_type="clinic",
+        region="North",
+        lat=1.0,
+        lng=1.0,
+        cold_chain=recipient_cold_chain,
+        storage_capacity_units=1000,
+    )
+    fac_b = FacilityRecord(
+        facility_id="FAC-DON",
+        name="Hospital Beta",
+        facility_type="hospital",
+        region="Central",
+        lat=1.2,
+        lng=1.2,
+        cold_chain=donor_cold_chain,
+        storage_capacity_units=5000,
+    )
+    med = MedicineRecord(
+        medicine_id="MED-TEST",
+        name="Test Medicine",
+        generic_name="Testinium",
+        category="Essential",
+        unit="units",
+        cold_chain_required=cold_chain_required,
+        lead_time_days=7,
+        unit_cost_usd=1.0,
+    )
+    # 14 days of steady consumption: 2/day at FAC-REC, 2/day at FAC-DON
+    consumption = {
+        ("FAC-REC", "MED-TEST"): [
+            ConsumptionRecord(
+                date=date.fromordinal(as_of.toordinal() - i),
+                facility_id="FAC-REC",
+                medicine_id="MED-TEST",
+                units_consumed=2,
+            )
+            for i in range(13, -1, -1)
+        ],
+        ("FAC-DON", "MED-TEST"): [
+            ConsumptionRecord(
+                date=date.fromordinal(as_of.toordinal() - i),
+                facility_id="FAC-DON",
+                medicine_id="MED-TEST",
+                units_consumed=2,
+            )
+            for i in range(13, -1, -1)
+        ],
+    }
+    batches = [
+        BatchRecord(
+            facility_id="FAC-REC",
+            medicine_id="MED-TEST",
+            batch_id="BAT-R1",
+            quantity=recipient_stock,
+            expiry_date=date(2027, 6, 1),
+            received_date=date(2026, 11, 1),
+        ),
+        BatchRecord(
+            facility_id="FAC-DON",
+            medicine_id="MED-TEST",
+            batch_id="BAT-D1",
+            quantity=donor_stock,
+            expiry_date=donor_expiry,
+            received_date=date(2026, 6, 1),
+        ),
+    ]
+    return ScenarioStore(
+        scenario="challenge",
+        as_of_date=as_of,
+        facilities=[fac_a, fac_b],
+        medicines={"MED-TEST": med},
+        batches=batches,
+        consumption=consumption,
+        distances={
+            ("FAC-DON", "FAC-REC"): (45.0, transit_hours),
+            ("FAC-REC", "FAC-DON"): (45.0, transit_hours),
+        },
+    )
+
+
+def test_cold_chain_mismatch_blocks_transfer() -> None:
+    store = _make_store(
+        cold_chain_required=True,
+        donor_cold_chain=True,
+        recipient_cold_chain=False,
+    )
+    proposals = generate_redistribution_proposals(store)
+    assert proposals == []
+
+    valid_store = _make_store(
+        cold_chain_required=True,
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        donor_expiry=date(2027, 6, 1),
+    )
+    valid_proposals = generate_redistribution_proposals(valid_store)
+    assert len(valid_proposals) == 1
+    assert valid_proposals[0].cold_chain_required is True
+    assert valid_proposals[0].cold_chain_verified is True
+
+
+def test_donor_safety_stock_is_never_breached() -> None:
+    # Daily use 2/day, safety_stock_days=21 -> safety floor = 42 units.
+    # Long-dated batch of 50 -> surplus is at most 8 units.
+    store = _make_store(donor_stock=50, donor_expiry=date(2027, 6, 1), recipient_stock=2)
+    proposals = generate_redistribution_proposals(
+        store,
+        config=RedistributionConfig(
+            target_cover_days=18.0,
+            safety_stock_days=21.0,
+            max_vehicle_capacity=120,
+        ),
+    )
+    assert len(proposals) == 1
+    assert proposals[0].quantity == 8
+    safety_check = next(
+        c for c in proposals[0].constraint_checks if c.id == "donor_safety_stock"
+    )
+    assert safety_check.passed is True
+
+    # With donor_stock=42 (equal to safety floor), surplus is 0 -> no proposal.
+    tight_store = _make_store(donor_stock=42, donor_expiry=date(2027, 6, 1))
+    assert generate_redistribution_proposals(tight_store) == []
+
+
+def test_vehicle_capacity_and_shelf_life_and_transit_constraints() -> None:
+    # Transit time >= recipient days_to_stockout (2.5d) -> blocked.
+    slow_store = _make_store(
+        donor_stock=120,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=5,
+        transit_hours=72.0,
+    )
+    assert generate_redistribution_proposals(slow_store) == []
+
+    # Remaining shelf life on arrival < 7 days -> blocked.
+    stale_store = _make_store(
+        donor_stock=120,
+        donor_expiry=date(2026, 12, 12),
+        recipient_stock=5,
+        transit_hours=2.0,
+    )
+    assert generate_redistribution_proposals(stale_store) == []
+
+    # Vehicle capacity=12 caps single-trip proposal at 12 and splits across trips.
+    cap_store = _make_store(
+        donor_stock=140,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=2,
+        transit_hours=2.0,
+    )
+    capped = generate_redistribution_proposals(
+        cap_store,
+        thresholds=RiskThresholds(),
+        config=RedistributionConfig(max_vehicle_capacity=12),
+    )
+    assert len(capped) >= 1
+    assert all(p.quantity <= 12 for p in capped)
+    assert all(
+        next(c for c in p.constraint_checks if c.id == "within_vehicle_capacity").passed
+        for p in capped
+    )
+
+
+def test_apply_decision_updates_batches_and_audit_log() -> None:
+    store = _make_store(donor_stock=120, donor_expiry=date(2027, 6, 1), recipient_stock=5)
+    proposals = generate_redistribution_proposals(store)
+    store.proposals = proposals
+    prop = proposals[0]
+
+    ts = datetime(2026, 12, 7, 15, 30, tzinfo=timezone.utc)
+    resp = apply_redistribution_decision(
+        store,
+        prop.id,
+        RedistributionDecisionRequest(
+            decision="approve",
+            decided_by="dr.mehta",
+            note="Dispatch cold van",
+        ),
+        decided_at=ts,
+    )
+    assert resp.status == "approved"
+    assert resp.inventory_updated is True
+    assert resp.decided_by == "dr.mehta"
+    assert resp.decided_at == "2026-12-07T15:30:00Z"
+
+    donor_total = sum(b.quantity for b in store.batches if b.facility_id == "FAC-DON")
+    rec_total = sum(b.quantity for b in store.batches if b.facility_id == "FAC-REC")
+    assert donor_total == 120 - prop.quantity
+    assert rec_total == 5 + prop.quantity
+    assert len(store.audit_log) == 1
+    assert store.audit_log[0].decided_by == "dr.mehta"
+
+
+def test_challenge_redistribution_api_and_decision_flow(client: TestClient) -> None:
+    res = client.get("/api/redistribution?scenario=challenge")
+    assert res.status_code == 200
+    body = res.json()
+
+    med_x_proposals = [
+        p
+        for p in body["proposals"]
+        if p["from_facility"] == "FAC-B"
+        and p["to_facility"] == "FAC-A"
+        and p["medicine"] == "MED-X"
+    ]
+    assert len(med_x_proposals) == 1
+    proposal = med_x_proposals[0]
+    assert proposal["status"] == "pending"
+    assert proposal["quantity"] > 0
+    assert proposal["expiry_benefit"] > 0
+    assert len(proposal["reasons"]) >= 3
+    assert len(proposal["constraint_checks"]) == 5
+    assert all(check["passed"] for check in proposal["constraint_checks"])
+
+    # Before approval, check FAC-A MED-X stock via API
+    inv_before = client.get(
+        "/api/inventory?scenario=challenge&facility_id=FAC-A&medicine_id=MED-X"
+    ).json()
+    stock_before = inv_before["items"][0]["total_quantity"]
+    assert stock_before == 5
+
+    # Approve proposal
+    decide = client.post(
+        f"/api/redistribution/{proposal['id']}/decision?scenario=challenge",
+        json={
+            "decision": "approve",
+            "decided_by": "ops.lead",
+            "note": "Confirmed morning dispatch",
+        },
+    )
+    assert decide.status_code == 200
+    decided_body = decide.json()
+    assert decided_body["status"] == "approved"
+    assert decided_body["inventory_updated"] is True
+    assert decided_body["decided_by"] == "ops.lead"
+
+    # Inventory at FAC-A must reflect transferred batch
+    inv_after = client.get(
+        "/api/inventory?scenario=challenge&facility_id=FAC-A&medicine_id=MED-X"
+    ).json()
+    assert inv_after["items"][0]["total_quantity"] == 5 + proposal["quantity"]
+
+    # Audit log is present in GET /api/redistribution
+    after_list = client.get("/api/redistribution?scenario=challenge").json()
+    assert len(after_list["audit_log"]) == 1
+    assert after_list["audit_log"][0]["proposal_id"] == proposal["id"]
+
+    # Duplicate decision fails cleanly with 409
+    dup = client.post(
+        f"/api/redistribution/{proposal['id']}/decision?scenario=challenge",
+        json={"decision": "reject"},
+    )
+    assert dup.status_code == 409
+    assert dup.json()["error"]["code"] == "PROPOSAL_ALREADY_DECIDED"
+
+    # Unknown proposal ID fails cleanly with 404
+    missing = client.post(
+        "/api/redistribution/REDIST-999/decision?scenario=challenge",
+        json={"decision": "approve"},
+    )
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+
+def test_extended_redistribution_respects_cold_chain_constraint(
+    client: TestClient,
+) -> None:
+    res = client.get("/api/redistribution?scenario=extended")
+    assert res.status_code == 200
+    proposals = res.json()["proposals"]
+    for p in proposals:
+        assert all(c["passed"] for c in p["constraint_checks"])
+        if p["cold_chain_required"]:
+            assert p["cold_chain_verified"] is True
