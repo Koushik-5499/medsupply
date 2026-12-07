@@ -19,8 +19,12 @@ router = APIRouter(tags=["Expiry"], dependencies=[Depends(verify_api_secret)])
 )
 async def get_expiry(
     scenario: ScenarioId | None = Query(default=None),
-    facility_id: str | None = Query(default=None),
-    medicine_id: str | None = Query(default=None),
+    facility_id: str | None = Query(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
+    ),
+    medicine_id: str | None = Query(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
+    ),
     horizon_days: int | None = Query(default=None, ge=1, le=365),
     repo: InMemorySupplyRepository = Depends(get_repository),
     settings: Settings = Depends(get_app_settings),

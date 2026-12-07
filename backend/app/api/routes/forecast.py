@@ -17,8 +17,12 @@ router = APIRouter(tags=["Forecast"], dependencies=[Depends(verify_api_secret)])
 )
 async def get_forecast(
     scenario: ScenarioId | None = Query(default=None),
-    facility_id: str | None = Query(default=None),
-    medicine_id: str | None = Query(default=None),
+    facility_id: str | None = Query(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
+    ),
+    medicine_id: str | None = Query(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
+    ),
     risk_level: RiskLevel | None = Query(default=None),
     window_days: int = Query(default=60, ge=7, le=90),
     include_history: bool = Query(default=False),

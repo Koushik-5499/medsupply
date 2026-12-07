@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from app.api.dependencies import get_app_settings, get_repository, get_risk_thresholds
 from app.core.config import Settings
-from app.core.security import verify_api_secret
+from app.core.security import explain_rate_limit, limiter, verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import ExplainRequest, ExplainResponse
 from app.services.ai_explainer import generate_explanation
@@ -16,7 +16,9 @@ router = APIRouter(tags=["AI Insights"], dependencies=[Depends(verify_api_secret
     response_model=ExplainResponse,
     summary="Generate a grounded AI or rule-based supply-chain explanation",
 )
+@limiter.limit(explain_rate_limit)
 async def explain_decision(
+    request: Request,
     payload: ExplainRequest,
     repo: InMemorySupplyRepository = Depends(get_repository),
     settings: Settings = Depends(get_app_settings),

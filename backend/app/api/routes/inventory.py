@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 
-from app.api.dependencies import get_repository
-from app.core.security import verify_api_secret
+from app.api.dependencies import get_app_settings, get_repository
+from app.core.config import Settings
+from app.core.security import limiter, upload_rate_limit, verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.common import ScenarioId
 from app.models.inventory import InventoryResponse, UploadInventoryResponse
@@ -17,8 +18,12 @@ router = APIRouter(tags=["Inventory"], dependencies=[Depends(verify_api_secret)]
 )
 async def get_inventory(
     scenario: ScenarioId | None = Query(default=None),
-    facility_id: str | None = Query(default=None),
-    medicine_id: str | None = Query(default=None),
+    facility_id: str | None = Query(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
+    ),
+    medicine_id: str | None = Query(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
+    ),
     repo: InMemorySupplyRepository = Depends(get_repository),
 ) -> InventoryResponse:
     return list_inventory(
@@ -34,15 +39,21 @@ async def get_inventory(
     response_model=UploadInventoryResponse,
     summary="Upload and validate a simulated inventory.csv dataset",
 )
+@limiter.limit(upload_rate_limit)
 async def post_upload_inventory(
+    request: Request,
     file: UploadFile = File(...),
     scenario_name: ScenarioId = Form(default="uploaded"),
     repo: InMemorySupplyRepository = Depends(get_repository),
+    settings: Settings = Depends(get_app_settings),
 ) -> UploadInventoryResponse:
-    raw_bytes = await file.read()
+    # Bounded read prevents reading oversized streams completely into memory.
+    raw_bytes = await file.read(settings.max_upload_bytes + 1)
     return upload_inventory_csv(
         repo=repo,
         raw_bytes=raw_bytes,
         filename=file.filename or "inventory.csv",
         scenario_name=scenario_name,
+        content_type=file.content_type,
     )
+

@@ -1,6 +1,7 @@
 import csv
 import io
 import math
+import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import cast
@@ -25,7 +26,27 @@ REQUIRED_UPLOAD_COLUMNS: tuple[str, ...] = (
     "quantity",
     "expiry_date",
 )
+ALLOWED_CSV_CONTENT_TYPES: frozenset[str] = frozenset(
+    {
+        "text/csv",
+        "application/csv",
+        "application/vnd.ms-excel",
+        "text/plain",
+    }
+)
+_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@")
+_SAFE_CSV_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 DEFAULT_AS_OF_DATE = date(2026, 12, 7)
+
+
+def _is_formula_injection(raw_value: str) -> bool:
+    """Detect spreadsheet formula prefixes (=, +, -, @ or leading control tabs/CR)."""
+    if not raw_value:
+        return False
+    if raw_value.startswith(("\t", "\r")):
+        return True
+    stripped = raw_value.lstrip(" \t\r\n")
+    return stripped.startswith(_FORMULA_PREFIXES)
 
 
 def _parse_bool(raw: str) -> bool:
@@ -160,11 +181,13 @@ class InMemorySupplyRepository:
         self,
         sample_data_dir: Path,
         default_scenario: ScenarioId = "challenge",
-        max_upload_bytes: int = 500 * 1024,
+        max_upload_bytes: int = 1024 * 1024,
+        max_upload_rows: int = 5000,
     ) -> None:
         self._sample_data_dir = sample_data_dir
         self._default_scenario: ScenarioId = default_scenario
         self._max_upload_bytes = max_upload_bytes
+        self._max_upload_rows = max_upload_rows
         self._active_scenario: ScenarioId = default_scenario
         self._stores: dict[ScenarioId, ScenarioStore] = {}
         self.reload_seeded()
@@ -213,8 +236,28 @@ class InMemorySupplyRepository:
         raw_bytes: bytes,
         filename: str,
         scenario_name: ScenarioId = "uploaded",
+        content_type: str | None = None,
     ) -> UploadInventoryResponse:
         """Validate uploaded inventory.csv and store/replace the uploaded scenario."""
+        clean_name = (filename or "").strip()
+        if not clean_name.lower().endswith(".csv"):
+            raise AppError(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                code="INVALID_CSV_FORMAT",
+                message="Uploaded file must have a .csv file extension.",
+                details={"filename": clean_name},
+            )
+
+        if content_type is not None:
+            mime_type = content_type.split(";", 1)[0].strip().lower()
+            if mime_type and mime_type not in ALLOWED_CSV_CONTENT_TYPES:
+                raise AppError(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    code="INVALID_CSV_FORMAT",
+                    message=f"Unsupported CSV content type '{mime_type}'.",
+                    details={"allowed_content_types": sorted(ALLOWED_CSV_CONTENT_TYPES)},
+                )
+
         if len(raw_bytes) == 0:
             raise AppError(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -227,7 +270,10 @@ class InMemorySupplyRepository:
             raise AppError(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 code="INVALID_CSV_FORMAT",
-                message=f"Uploaded CSV exceeds maximum size of {self._max_upload_bytes // 1024} KB.",
+                message=(
+                    f"Uploaded CSV exceeds maximum size of "
+                    f"{self._max_upload_bytes // 1024} KB."
+                ),
                 details={"max_bytes": self._max_upload_bytes, "size": len(raw_bytes)},
             )
 
@@ -238,7 +284,7 @@ class InMemorySupplyRepository:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 code="INVALID_CSV_FORMAT",
                 message="Uploaded file must be valid UTF-8 encoded CSV.",
-                details={"error": str(exc)},
+                details={"error": "invalid_utf8"},
             ) from exc
 
         reader = csv.DictReader(io.StringIO(text))
@@ -249,6 +295,13 @@ class InMemorySupplyRepository:
                 code="INVALID_CSV_FORMAT",
                 message="Uploaded CSV must contain a header row.",
                 details={"missing_columns": list(REQUIRED_UPLOAD_COLUMNS)},
+            )
+        if len(fieldnames) > 25:
+            raise AppError(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                code="INVALID_CSV_FORMAT",
+                message="Uploaded CSV contains too many columns.",
+                details={"max_columns": 25, "column_count": len(fieldnames)},
             )
 
         missing = [col for col in REQUIRED_UPLOAD_COLUMNS if col not in fieldnames]
@@ -287,24 +340,70 @@ class InMemorySupplyRepository:
         rows_processed = 0
 
         for row_num, raw_row in enumerate(reader, start=2):
-            cleaned = {
-                k.strip(): (v.strip() if v is not None else "")
+            raw_cells = {
+                k.strip(): (v if v is not None else "")
                 for k, v in raw_row.items()
                 if k
             }
-            if not any(cleaned.values()):
+            if not any(val.strip() for val in raw_cells.values()):
                 continue
 
             rows_processed += 1
+            if rows_processed > self._max_upload_rows:
+                raise AppError(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    code="INVALID_CSV_FORMAT",
+                    message=(
+                        f"Uploaded CSV exceeds maximum limit of "
+                        f"{self._max_upload_rows} data rows."
+                    ),
+                    details={"max_rows": self._max_upload_rows},
+                )
+
+            # Block spreadsheet formula injection (=, +, -, @) before parsing fields.
+            injection_col: str | None = None
+            for col_name, raw_val in raw_cells.items():
+                if _is_formula_injection(raw_val):
+                    if col_name == "quantity":
+                        try:
+                            parsed_num = int(raw_val.strip())
+                            if parsed_num < 0:
+                                continue
+                        except ValueError:
+                            pass
+                    injection_col = col_name
+                    break
+
+            if injection_col is not None:
+                row_errors.append(
+                    {
+                        "row": row_num,
+                        "column": injection_col,
+                        "message": (
+                            f"Potential CSV formula injection blocked in column "
+                            f"'{injection_col}'."
+                        ),
+                    }
+                )
+                continue
+
+            cleaned = {k: v.strip() for k, v in raw_cells.items()}
             fac_id = cleaned.get("facility_id", "")
             med_id = cleaned.get("medicine_id", "")
             batch_id = cleaned.get("batch_id", "")
 
-            if not fac_id or not med_id or not batch_id:
+            if (
+                not _SAFE_CSV_ID_PATTERN.match(fac_id)
+                or not _SAFE_CSV_ID_PATTERN.match(med_id)
+                or not _SAFE_CSV_ID_PATTERN.match(batch_id)
+            ):
                 row_errors.append(
                     {
                         "row": row_num,
-                        "message": "facility_id, medicine_id, and batch_id must be non-empty.",
+                        "message": (
+                            "facility_id, medicine_id, and batch_id must match "
+                            "alphanumeric/dash/underscore format (1-64 chars)."
+                        ),
                     }
                 )
                 continue
@@ -312,8 +411,8 @@ class InMemorySupplyRepository:
             qty_raw = cleaned.get("quantity", "")
             try:
                 qty = int(qty_raw)
-                if qty < 0:
-                    raise ValueError("negative")
+                if qty < 0 or qty > 10_000_000:
+                    raise ValueError("out of bounds")
             except ValueError:
                 row_errors.append(
                     {

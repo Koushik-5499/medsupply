@@ -1,9 +1,16 @@
+from datetime import datetime, timezone
+import json
 import logging
+import re
 from typing import Iterable
+
+_AUTH_TOKEN_PATTERN = re.compile(
+    r"(?i)\b(bearer\s+|x-api-key[=:]\s*|x-api-secret[=:]\s*)([^\s,;\"']+)"
+)
 
 
 class SecretRedactionFilter(logging.Filter):
-    """Scrub configured secrets if they ever appear inside log messages."""
+    """Scrub configured secrets and auth header tokens from log records."""
 
     def __init__(self, secrets: Iterable[str]) -> None:
         super().__init__()
@@ -14,30 +21,40 @@ class SecretRedactionFilter(logging.Filter):
         for secret in self._secrets:
             if secret in msg:
                 msg = msg.replace(secret, "[REDACTED]")
+        msg = _AUTH_TOKEN_PATTERN.sub(r"\1[REDACTED]", msg)
         record.msg = msg
         record.args = ()
         return True
 
 
+class _StructuredJsonFormatter(logging.Formatter):
+    """Emit structured JSON logs without stack traces or unredacted sensitive fields."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        return json.dumps(payload, ensure_ascii=True)
+
+
 def configure_logging(
     level: str = "INFO", secrets_to_redact: Iterable[str] = ()
 ) -> logging.Logger:
-    """Configure application logger with secret redaction."""
+    """Configure structured JSON logger with automatic secret redaction."""
     log_level = getattr(logging, level.upper(), logging.INFO)
     logger = logging.getLogger("medsupply")
     logger.setLevel(log_level)
 
     if not logger.handlers:
         handler = logging.StreamHandler()
-        formatter = logging.Formatter(
-            fmt="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-            datefmt="%Y-%m-%dT%H:%M:%SZ",
-        )
-        handler.setFormatter(formatter)
+        handler.setFormatter(_StructuredJsonFormatter())
         logger.addHandler(handler)
 
-    # Refresh redaction filters so updated test settings never leak
     for handler in logger.handlers:
+        handler.setFormatter(_StructuredJsonFormatter())
         handler.filters = [
             f for f in handler.filters if not isinstance(f, SecretRedactionFilter)
         ]

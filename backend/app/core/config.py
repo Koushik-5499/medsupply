@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,10 +27,13 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     api_shared_secret: SecretStr = Field(default=SecretStr(""))
     rate_limit: str = "100/minute"
+    explain_rate_limit: str = "12/minute"
+    upload_rate_limit: str = "6/minute"
     log_level: str = "INFO"
     default_scenario: Literal["challenge", "extended"] = "challenge"
     sample_data_dir: Path = Field(default_factory=_default_sample_data_dir)
-    max_upload_bytes: int = 500 * 1024
+    max_upload_bytes: int = 1024 * 1024
+    max_upload_rows: int = 5000
     risk_critical_days: float = 4.0
     risk_high_days: float = 7.0
     risk_medium_days: float = 14.0
@@ -38,6 +41,22 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 8.0
     ai_cache_ttl_seconds: float = 120.0
     gemini_fallback_model: str = "gemini-3.5-flash-lite"
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def validate_allowed_origins(cls, value: str) -> str:
+        """Disallow wildcard '*' CORS entries and require explicit HTTP(S) origins."""
+        origins = [item.strip() for item in value.split(",") if item.strip()]
+        if not origins:
+            raise ValueError("ALLOWED_ORIGINS must specify at least one explicit origin.")
+        for origin in origins:
+            if origin == "*" or "*" in origin:
+                raise ValueError("Wildcard CORS origins ('*') are not allowed.")
+            if not (origin.startswith("http://") or origin.startswith("https://")):
+                raise ValueError(
+                    f"CORS origin '{origin}' must use http:// or https:// scheme."
+                )
+        return ",".join(origins)
 
     @property
     def parsed_allowed_origins(self) -> list[str]:

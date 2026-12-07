@@ -23,6 +23,7 @@ ApiErrorCode = Literal[
     "INVALID_CSV_FORMAT",
     "RATE_LIMIT_EXCEEDED",
     "UNAUTHORIZED",
+    "FORBIDDEN",
     "INTERNAL_ERROR",
 ]
 
@@ -41,3 +42,4 @@ class ErrorDetail(ContractModel):
 
 class ApiErrorEnvelope(ContractModel):
     error: ErrorDetail
+

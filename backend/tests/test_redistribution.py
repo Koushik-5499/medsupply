@@ -254,9 +254,10 @@ def test_challenge_redistribution_api_and_decision_flow(client: TestClient) -> N
     stock_before = inv_before["items"][0]["total_quantity"]
     assert stock_before == 5
 
-    # Approve proposal
+    # Approve proposal (requires pharmacist role)
     decide = client.post(
         f"/api/redistribution/{proposal['id']}/decision?scenario=challenge",
+        headers={"X-Role": "pharmacist"},
         json={
             "decision": "approve",
             "decided_by": "ops.lead",
@@ -283,6 +284,7 @@ def test_challenge_redistribution_api_and_decision_flow(client: TestClient) -> N
     # Duplicate decision fails cleanly with 409
     dup = client.post(
         f"/api/redistribution/{proposal['id']}/decision?scenario=challenge",
+        headers={"X-Role": "pharmacist"},
         json={"decision": "reject"},
     )
     assert dup.status_code == 409
@@ -291,6 +293,7 @@ def test_challenge_redistribution_api_and_decision_flow(client: TestClient) -> N
     # Unknown proposal ID fails cleanly with 404
     missing = client.post(
         "/api/redistribution/REDIST-999/decision?scenario=challenge",
+        headers={"X-Role": "pharmacist"},
         json={"decision": "approve"},
     )
     assert missing.status_code == 404
@@ -307,3 +310,4 @@ def test_extended_redistribution_respects_cold_chain_constraint(
         assert all(c["passed"] for c in p["constraint_checks"])
         if p["cold_chain_required"]:
             assert p["cold_chain_verified"] is True
+

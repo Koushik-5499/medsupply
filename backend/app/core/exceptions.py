@@ -57,11 +57,19 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_validation_error(
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        safe_errors = [
+            {
+                "field": ".".join(str(part) for part in err.get("loc", ())),
+                "type": str(err.get("type", "validation_error")),
+                "message": str(err.get("msg", "Invalid input.")),
+            }
+            for err in exc.errors()
+        ]
         return _envelope_response(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "INVALID_QUERY_PARAM",
             "Request validation failed.",
-            {"errors": exc.errors()},
+            {"errors": safe_errors},
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -73,7 +81,12 @@ def register_exception_handlers(app: FastAPI) -> None:
             if exc.status_code == status.HTTP_404_NOT_FOUND
             else "INTERNAL_ERROR"
         )
-        return _envelope_response(exc.status_code, code, str(exc.detail))
+        safe_message = (
+            "Requested resource was not found."
+            if exc.status_code == status.HTTP_404_NOT_FOUND
+            else "Request could not be processed."
+        )
+        return _envelope_response(exc.status_code, code, safe_message)
 
     @app.exception_handler(RateLimitExceeded)
     async def handle_rate_limit(
@@ -89,9 +102,11 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_unexpected_error(
         _request: Request, exc: Exception
     ) -> JSONResponse:
-        logger.exception("Unhandled server exception: %s", type(exc).__name__)
+        # Log exception type only to avoid exposing tracebacks or local frame values.
+        logger.error("Unhandled internal server exception: %s", type(exc).__name__)
         return _envelope_response(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "INTERNAL_ERROR",
             "An unexpected internal server error occurred.",
         )
+

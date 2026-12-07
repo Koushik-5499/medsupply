@@ -47,10 +47,18 @@ _Automated unit, API, and UI verification instructions will be added alongside t
 
 ## Security
 
-- Gemini API calls are strictly isolated to the FastAPI backend; no AI keys or secrets are exposed to the browser.
-- Secrets are never committed to version control; `.env.example` templates define required environment variables.
-- Inputs, responses, and cross-origin configuration follow least-privilege validation.
+MedSupply implements defence-in-depth protections across the FastAPI backend:
+
+- **Backend-Only AI & Secret Management:** Gemini API calls (`gemini-2.5-flash` / configured fallback) are executed strictly inside the FastAPI backend (`app/services/ai_explainer.py`); API keys are read from server environment variables (`backend/.env` is gitignored, only `.env.example` templates exist in git) and are scrubbed from structured logs by `SecretRedactionFilter`.
+- **Prompt Injection Defences:** `POST /api/explain` validates `facility_id`, `medicine_id`, `batch_id`, and `entity_id` against loaded store allowlists, excludes arbitrary raw user text from LLM prompts (`app/services/prompts.py`), validates all structured Gemini responses against Pydantic schemas, and falls back deterministically to `source = "rules"` on error or an 8-second timeout.
+- **Explicit CORS Allowlist:** `CORSMiddleware` permits only explicitly configured HTTP(S) origins from `ALLOWED_ORIGINS` (`http://localhost:5173,http://127.0.0.1:5173` by default) and rejects wildcard `*` entries at configuration startup.
+- **Constant-Time Shared Secret (`X-API-Key`) & Role Check (`X-Role`):** When `API_SHARED_SECRET` is configured, protected endpoints verify `X-API-Key` (or `X-API-Secret` / Bearer token) using constant-time `hmac.compare_digest`. Transfer approval/rejection (`POST /api/redistribution/{id}/decision`) additionally enforces `X-Role: pharmacist`, denying `viewer` or missing roles with `403 FORBIDDEN`.
+- **Tiered Rate Limiting (`slowapi`):** Enforces global rate limits (default `100/minute`) plus stricter per-endpoint limits on expensive AI explanations (`12/minute` on `/api/explain`) and CSV uploads (`6/minute` on `/api/upload/inventory`), returning `429 RATE_LIMIT_EXCEEDED`.
+- **Strict Input Validation & CSV Hardening:** All Pydantic models enforce `extra="forbid"`, enums, numeric ranges, and max lengths; query/path IDs match `^[A-Za-z0-9_.-]{1,64}$`. `POST /api/upload/inventory` enforces `.csv` extension, allowed CSV MIME types, 1 MB byte cap, 5,000-row cap, strict ISO date/integer parsing, and rejects spreadsheet formula injection cells starting with `=`, `+`, `-`, `@` (or control tabs/carriage returns).
+- **Security Headers & Generic Errors:** `SecurityHeadersMiddleware` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, and strict `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` + `Cache-Control: no-store` on `/api/*` responses. Global exception handlers strip raw payload echo and omit stack traces from error responses and structured JSON logs.
+- **Dependency & History Hygiene:** Verified clean against known CVEs with `pip-audit` and checked against git history for secret absence.
 
 ## Accessibility
 
 - Planned UI adheres to semantic HTML, keyboard navigation, clear focus states, sufficient color contrast, and screen-reader-friendly status and explanation disclosures.
+

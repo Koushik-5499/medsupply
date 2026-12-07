@@ -193,6 +193,7 @@ def test_mocked_gemini_structured_success_and_caching(
         # Approving transfer mutates batches -> cache invalidates cleanly
         approve = ai_client.post(
             "/api/redistribution/REDIST-001/decision?scenario=challenge",
+            headers={"X-Role": "pharmacist"},
             json={"decision": "approve", "decided_by": "test.user"},
         )
         assert approve.status_code == 200

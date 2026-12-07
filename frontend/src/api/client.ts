@@ -363,6 +363,9 @@ export class MedSupplyApiClient {
       `/api/redistribution/${encodeURIComponent(id)}/decision${query}`,
       {
         method: 'POST',
+        headers: {
+          'X-Role': 'pharmacist',
+        },
         body: JSON.stringify(body),
       },
       options

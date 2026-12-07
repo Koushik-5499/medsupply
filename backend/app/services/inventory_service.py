@@ -132,11 +132,13 @@ def upload_inventory_csv(
     raw_bytes: bytes,
     filename: str,
     scenario_name: ScenarioId = "uploaded",
+    content_type: str | None = None,
 ) -> UploadInventoryResponse:
     """Validate and replace inventory dataset in memory."""
     return repo.replace_inventory_from_csv(
         raw_bytes=raw_bytes,
         filename=filename,
         scenario_name=scenario_name,
+        content_type=content_type,
     )
 
