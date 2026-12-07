@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.routes import (
+    explain,
     expiry,
     facilities,
     forecast,
@@ -82,6 +83,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     app.include_router(expiry.router, prefix="/api")
     app.include_router(redistribution.router, prefix="/api")
     app.include_router(procurement.router, prefix="/api")
+    app.include_router(explain.router, prefix="/api")
 
     return app
 

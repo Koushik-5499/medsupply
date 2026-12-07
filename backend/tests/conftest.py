@@ -11,6 +11,7 @@ from app.main import create_app
 def client() -> Iterator[TestClient]:
     """Fresh FastAPI TestClient per test with isolated in-memory repository."""
     clear_settings_cache()
-    app = create_app(Settings())
+    app = create_app(Settings(_env_file=None))
     with TestClient(app) as test_client:
         yield test_client
+

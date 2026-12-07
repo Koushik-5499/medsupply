@@ -327,6 +327,8 @@ export interface ExplainFactor {
   value: string;
   impact: FactorImpact;
   weight: number;
+  name?: string;
+  direction?: 'up' | 'down' | 'neutral';
 }
 
 export interface ExplainResponse {

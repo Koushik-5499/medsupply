@@ -234,7 +234,9 @@ class ExplainFactor(ContractModel):
     label: str
     value: str
     impact: FactorImpact
-    weight: float
+    weight: float = Field(ge=0.0, le=1.0)
+    name: str | None = None
+    direction: Literal["up", "down", "neutral"] | None = None
 
 
 class ExplainResponse(ContractModel):
@@ -242,7 +244,7 @@ class ExplainResponse(ContractModel):
     why_it_happens: str
     affected_facilities: list[AffectedFacility]
     recommended_actions: list[RecommendedAction]
-    confidence: float
+    confidence: float = Field(ge=0.0, le=1.0)
     factors: list[ExplainFactor]
     source: ExplainSource
     generated_at: str

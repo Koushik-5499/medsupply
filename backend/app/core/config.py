@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     risk_high_days: float = 7.0
     risk_medium_days: float = 14.0
     expiry_horizon_days: int = 30
+    ai_timeout_seconds: float = 8.0
+    ai_cache_ttl_seconds: float = 120.0
+    gemini_fallback_model: str = "gemini-3.5-flash-lite"
 
     @property
     def parsed_allowed_origins(self) -> list[str]:
