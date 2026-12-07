@@ -62,6 +62,14 @@ def test_x_api_key_and_pharmacist_role_enforcement() -> None:
         )
         assert no_key_upload.status_code == 401
 
+        wrong_key_explain = client.post(
+            "/api/explain",
+            headers={"X-API-Key": "wrong-secret-key"},
+            json={"scenario": "challenge", "context_type": "forecast"},
+        )
+        assert wrong_key_explain.status_code == 401
+        assert wrong_key_explain.json()["error"]["code"] == "UNAUTHORIZED"
+
         # Valid X-API-Key reaches explain endpoint
         ok_explain = client.post(
             "/api/explain",

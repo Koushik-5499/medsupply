@@ -72,7 +72,8 @@ Run the full automated verification suite from the repository root with `make`, 
 - **Coverage reports (enforces `>= 85%` backend coverage):** `make coverage`
 - **Linters & typecheck (`ruff` + `eslint` + `tsc`):** `make lint`
 - **Backend tests directly:** `cd backend && .venv/bin/pytest -v` (configured via `backend/pyproject.toml` with `pytest-cov` and `ruff`)
-- **Frontend tests directly:** `cd frontend && npm test` (Vitest + React Testing Library + `jest-axe`)
+- **Frontend unit/component tests directly:** `cd frontend && npm test` (Vitest + React Testing Library + `jest-axe`)
+- **Live Chromium E2E & WCAG 2.2 AA tests:** `cd frontend && npm run test:e2e` (Playwright Chromium + `@axe-core/playwright` against live FastAPI; set `E2E_PREVIEW=true` to test against built `vite preview`)
 
 ## Security
 
@@ -85,7 +86,7 @@ MedSupply implements defence-in-depth protections across the FastAPI backend:
 - **Tiered Rate Limiting (`slowapi`):** Enforces global rate limits (default `100/minute`) plus stricter per-endpoint limits on expensive AI explanations (`12/minute` on `/api/explain`) and CSV uploads (`6/minute` on `/api/upload/inventory`), returning `429 RATE_LIMIT_EXCEEDED`.
 - **Strict Input Validation & CSV Hardening:** All Pydantic models enforce `extra="forbid"`, enums, numeric ranges, and max lengths; query/path IDs match `^[A-Za-z0-9_.-]{1,64}$`. `POST /api/upload/inventory` enforces `.csv` extension, allowed CSV MIME types, 1 MB byte cap, 5,000-row cap, strict ISO date/integer parsing, and rejects spreadsheet formula injection cells starting with `=`, `+`, `-`, `@` (or control tabs/carriage returns).
 - **Security Headers & Generic Errors:** `SecurityHeadersMiddleware` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, and strict `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` + `Cache-Control: no-store` on `/api/*` responses. Global exception handlers strip raw payload echo and omit stack traces from error responses and structured JSON logs.
-- **Dependency & History Hygiene:** Verified clean against known CVEs with `pip-audit` and checked against git history for secret absence.
+- **Dependency & History Hygiene:** Verified clean against known CVEs with `pip-audit` and `npm audit`, statically scanned with `Bandit` and `Semgrep`, and scanned across files and Git history for secrets with `Betterleaks`.
 
 ## Accessibility
 
@@ -94,5 +95,5 @@ The React UI implements semantic HTML landmarks, keyboard operability, and WCAG 
 - **Landmarks, Route Titles & Focus Management:** Every view renders a skip link (`#main-content`), `<header>`, `<aside>` navigation landmark, `<main tabIndex={-1}>`, dynamically updated `document.title`, polite route-change announcements, and sticky-topbar scroll offsets (`scroll-margin-top`).
 - **Full Keyboard Navigation & Focus Containment:** Mobile navigation drawer traps `Tab`/`Shift+Tab` and closes on `Escape`; `ConfirmDialog` traps focus and restores trigger focus; Predictions/Expiry `tablist` supports `ArrowLeft`/`ArrowRight`/`Home`/`End` switching; interactive facility maps pair markers with accessible popups and focusable summary controls.
 - **Contrast, Non-Color Indicators & Reduced Motion:** `RiskBadge` and matrix/map statuses combine icons, text labels, and high-contrast theme tokens (`tokens.css` & dark/light Leaflet popup styling), interactive targets maintain accessible hit sizes, charts offer toggleable HTML data tables, and `@media (prefers-reduced-motion: reduce)` disables non-essential motion.
-- **Automated Auditing:** Every page suite runs `jest-axe` accessibility checks under Vitest (`npm test`).
+- **Automated Auditing:** Every page suite runs `jest-axe` accessibility checks under Vitest (`npm test`), complemented by real Chromium WCAG 2.2 AA scans via `@axe-core/playwright` across all 7 routes in dark & light themes (`npm run test:e2e`).
 

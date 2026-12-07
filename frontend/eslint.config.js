@@ -7,7 +7,9 @@ import prettierConfig from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules'] },
+  {
+    ignores: ['dist', 'coverage', 'node_modules', 'playwright-report', 'test-results'],
+  },
   {
     extends: [
       js.configs.recommended,

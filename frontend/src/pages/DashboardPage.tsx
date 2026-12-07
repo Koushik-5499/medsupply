@@ -288,7 +288,11 @@ export function DashboardPage() {
           title="At Risk of Stockout"
           value={metrics?.atRisk7d ?? 0}
           subtitle="Within 7 days"
-          delta={data ? `${data.forecast.summary.high} high risk (8–14d)` : undefined}
+          delta={
+            data
+              ? `${data.forecast.summary.critical} critical (≤4d), ${data.forecast.summary.high} high (4–7d)`
+              : undefined
+          }
           icon={<CriticalRiskIcon />}
           accent={metrics && metrics.atRisk7d > 0 ? 'critical' : 'low'}
           loading={isLoading}

@@ -843,9 +843,10 @@ def _to_validated_explain_response(
     payload: _GeminiExplainPayload,
     *,
     allowed_facility_ids: set[str],
+    allowed_reference_ids: set[str],
     generated_at: str,
 ) -> ExplainResponse:
-    """Convert and verify structured Gemini output against known facility IDs & rules."""
+    """Convert and verify structured Gemini output against known IDs & safety rules."""
     clean_affected: list[AffectedFacility] = []
     for af in payload.affected_facilities:
         if af.facility_id not in allowed_facility_ids:
@@ -863,16 +864,19 @@ def _to_validated_explain_response(
     if "authorised personnel" not in why_text.lower() and "authorized personnel" not in why_text.lower():
         why_text = f"{why_text.rstrip('. ')}. {_EXPLAIN_DISCLAIMER}"
 
-    actions = [
-        RecommendedAction(
-            action_type=act.action_type,
-            priority=act.priority,
-            title=act.title.strip(),
-            detail=act.detail.strip(),
-            reference_id=act.reference_id,
+    actions: list[RecommendedAction] = []
+    for act in payload.recommended_actions:
+        if act.reference_id and act.reference_id not in allowed_reference_ids:
+            raise ValueError(f"Unrecognized reference_id '{act.reference_id}' from model.")
+        actions.append(
+            RecommendedAction(
+                action_type=act.action_type,
+                priority=act.priority,
+                title=act.title.strip(),
+                detail=act.detail.strip(),
+                reference_id=act.reference_id,
+            )
         )
-        for act in payload.recommended_actions
-    ]
     factors = [
         ExplainFactor(
             label=(f.label or f.name).strip(),
@@ -927,6 +931,13 @@ async def generate_explanation(
     with store.lock:
         fingerprint = _compute_store_fingerprint(store)
         known_fac_ids = {f.facility_id for f in store.facilities}
+        known_ref_ids = (
+            known_fac_ids
+            | set(store.medicines.keys())
+            | {b.batch_id for b in store.batches}
+            | {p.id for p in facts.redistribution_proposals}
+            | {r.id for r in facts.procurement_recommendations}
+        )
         store_scenario = store.scenario
 
     cache_key = "|".join(
@@ -1011,6 +1022,7 @@ async def generate_explanation(
             result = _to_validated_explain_response(
                 payload,
                 allowed_facility_ids=known_fac_ids,
+                allowed_reference_ids=known_ref_ids,
                 generated_at=generated_at,
             )
             active_cache.set(cache_key, result, settings.ai_cache_ttl_seconds)

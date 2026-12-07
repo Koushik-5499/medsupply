@@ -401,3 +401,78 @@ def test_redistribution_reject_flow_keeps_stock_unchanged(
     assert audit[0]["decision"] == "reject"
     assert audit[0]["decided_by"] == "chief.pharm"
 
+
+def test_expired_donor_batch_does_not_inflate_donor_safety_stock() -> None:
+    as_of = date(2026, 12, 7)
+    fac_rec = FacilityRecord("FAC-REC", "Clinic Alpha", "clinic", "North", 1.0, 1.0, True, 1000)
+    fac_don = FacilityRecord("FAC-DON", "Hospital Beta", "hospital", "Central", 1.2, 1.2, True, 5000)
+    med = MedicineRecord("MED-TEST", "Test Medicine", "Testinium", "Essential", "units", False, 7, 1.0)
+    cons_rec = [ConsumptionRecord(date.fromordinal(as_of.toordinal() - i), "FAC-REC", "MED-TEST", 2) for i in range(13, -1, -1)]
+    cons_don = [ConsumptionRecord(date.fromordinal(as_of.toordinal() - i), "FAC-DON", "MED-TEST", 2) for i in range(13, -1, -1)]
+
+    # Donor holds 50 ALREADY-EXPIRED units + 45 fresh units.
+    # Safety stock = ceil(21 * 2) = 42 usable units -> at most 3 fresh units may transfer!
+    store = ScenarioStore(
+        scenario="challenge",
+        as_of_date=as_of,
+        facilities=[fac_rec, fac_don],
+        medicines={"MED-TEST": med},
+        batches=[
+            BatchRecord("FAC-DON", "MED-TEST", "BAT-EXPIRED", 50, date(2026, 12, 5), date(2026, 6, 1)),
+            BatchRecord("FAC-DON", "MED-TEST", "BAT-FRESH", 45, date(2027, 6, 1), date(2026, 11, 1)),
+            BatchRecord("FAC-REC", "MED-TEST", "BAT-REC", 4, date(2027, 6, 1), date(2026, 11, 1)),
+        ],
+        consumption={("FAC-REC", "MED-TEST"): cons_rec, ("FAC-DON", "MED-TEST"): cons_don},
+        distances={("FAC-DON", "FAC-REC"): (45.0, 2.0), ("FAC-REC", "FAC-DON"): (45.0, 2.0)},
+    )
+    proposals = generate_redistribution_proposals(store)
+    assert len(proposals) == 1
+    assert proposals[0].batch_id == "BAT-FRESH"
+    assert proposals[0].quantity == 3
+    usable_remaining = 45 - sum(p.quantity for p in proposals)
+    assert usable_remaining >= 42
+
+
+def test_haversine_distance_fallback_and_competing_recipients() -> None:
+    as_of = date(2026, 12, 7)
+    fac_don = FacilityRecord("FAC-DON", "Hub", "hospital", "Central", 12.9, 77.5, True, 5000)
+    fac_u1 = FacilityRecord("FAC-U1", "Clinic Urgent", "clinic", "North", 13.0, 77.6, True, 800)
+    fac_u2 = FacilityRecord("FAC-U2", "Clinic Soon", "clinic", "South", 13.1, 77.7, True, 800)
+    med = MedicineRecord("MED-COMP", "Competing Med", "Comp", "Essential", "units", False, 7, 1.0)
+    cons_don = [ConsumptionRecord(date.fromordinal(as_of.toordinal() - i), "FAC-DON", "MED-COMP", 2) for i in range(13, -1, -1)]
+    # FAC-U1: 2/day, stock 4 -> 2.0d cover, need = 18*2 - 4 = 32
+    # FAC-U2: 5/day, stock 25 -> 5.0d cover, need = 18*5 - 25 = 65
+    cons_u1 = [ConsumptionRecord(date.fromordinal(as_of.toordinal() - i), "FAC-U1", "MED-COMP", 2) for i in range(13, -1, -1)]
+    cons_u2 = [ConsumptionRecord(date.fromordinal(as_of.toordinal() - i), "FAC-U2", "MED-COMP", 5) for i in range(13, -1, -1)]
+
+    # Donor usable stock=120, safety=42 -> max total outgoing=78 (32 to FAC-U1, 46 remaining to FAC-U2).
+    # No explicit distances passed -> haversine coordinate fallback is exercised.
+    store = ScenarioStore(
+        scenario="challenge",
+        as_of_date=as_of,
+        facilities=[fac_don, fac_u1, fac_u2],
+        medicines={"MED-COMP": med},
+        batches=[
+            BatchRecord("FAC-DON", "MED-COMP", "BAT-HUB", 120, date(2027, 6, 1), date(2026, 10, 1)),
+            BatchRecord("FAC-U1", "MED-COMP", "BAT-U1", 4, date(2027, 6, 1), date(2026, 10, 1)),
+            BatchRecord("FAC-U2", "MED-COMP", "BAT-U2", 25, date(2027, 6, 1), date(2026, 10, 1)),
+        ],
+        consumption={
+            ("FAC-DON", "MED-COMP"): cons_don,
+            ("FAC-U1", "MED-COMP"): cons_u1,
+            ("FAC-U2", "MED-COMP"): cons_u2,
+        },
+        distances={},
+    )
+    proposals = generate_redistribution_proposals(store)
+    assert len(proposals) == 2
+    assert proposals[0].to_facility == "FAC-U1"
+    assert proposals[0].quantity == 32
+    assert proposals[1].to_facility == "FAC-U2"
+    assert proposals[1].quantity == 46
+    assert proposals[0].distance_km > 0
+    assert proposals[0].transit_hours > 0
+    assert sum(p.quantity for p in proposals) == 78
+    assert 120 - sum(p.quantity for p in proposals) == 42
+
+

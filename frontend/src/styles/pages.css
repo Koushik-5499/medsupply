@@ -257,6 +257,8 @@
 
 .facility-map-canvas .leaflet-control-attribution a {
   color: var(--brand-soft-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .map-marker-badge {

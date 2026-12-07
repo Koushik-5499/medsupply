@@ -705,7 +705,6 @@ export function InventoryPage() {
                             type="button"
                             className={`matrix-cell-btn matrix-cell-btn--${cell.cellKind}`}
                             aria-pressed={isSelected}
-                            aria-label={`${med.name} at ${fac.name}: ${cell.item.total_quantity} ${cell.item.unit}, ${cell.statusLabel}, ${cell.daysOfCover !== null ? `${cell.daysOfCover} days cover` : 'no demand'}. Inspect batches.`}
                             onClick={(event) => {
                               lastCellBtnRef.current = event.currentTarget;
                               updateFilters({
@@ -713,10 +712,12 @@ export function InventoryPage() {
                               });
                             }}
                           >
+                            <span className="sr-only">{`${med.name} at ${fac.name}: `}</span>
                             <div className="matrix-cell-top">
                               <span className="matrix-cell-qty">
                                 {cell.item.total_quantity}
                               </span>
+                              <span className="sr-only">{` ${cell.item.unit}, `}</span>
                               <span
                                 className={`matrix-cell-tag matrix-cell-tag--${cell.cellKind}`}
                               >
@@ -725,12 +726,14 @@ export function InventoryPage() {
                               </span>
                             </div>
                             <span className="matrix-cell-meta">
+                              <span className="sr-only">{', '}</span>
                               {cell.daysOfCover !== null
                                 ? `${cell.daysOfCover}d cover`
                                 : 'Stable'}{' '}
                               · {cell.item.batches.length}{' '}
                               {cell.item.batches.length === 1 ? 'batch' : 'batches'}
                             </span>
+                            <span className="sr-only">. Inspect batches.</span>
                           </button>
                         </td>
                       );

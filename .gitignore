@@ -23,6 +23,8 @@ ENV/
 .ruff_cache/
 .coverage
 coverage/
+playwright-report/
+test-results/
 htmlcov/
 *.egg-info/
 .eggs/

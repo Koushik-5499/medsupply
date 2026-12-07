@@ -1,5 +1,8 @@
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
+from app.main import create_app
+
 
 def test_upload_inventory_replaces_uploaded_scenario_and_updates_health(
     client: TestClient,
@@ -78,9 +81,13 @@ def test_upload_inventory_rejects_malformed_csvs(client: TestClient) -> None:
     assert bad_date.json()["error"]["code"] == "INVALID_CSV_FORMAT"
 
 
-def test_upload_inventory_blocks_seeded_scenario_overwrite_and_csv_anomalies(
-    client: TestClient,
-) -> None:
+def test_upload_inventory_blocks_seeded_scenario_overwrite_and_csv_anomalies() -> None:
+    app = create_app(Settings(_env_file=None, upload_rate_limit="60/minute"))
+    with TestClient(app) as client:
+        _run_csv_anomaly_assertions(client)
+
+
+def _run_csv_anomaly_assertions(client: TestClient) -> None:
     before_inv = client.get("/api/inventory?scenario=challenge").json()["count"]
 
     for protected in ("challenge", "extended"):
@@ -181,3 +188,50 @@ def test_upload_inventory_blocks_seeded_scenario_overwrite_and_csv_anomalies(
     )
     assert dup_batch.status_code == 422
     assert "duplicate batch" in dup_batch.text.lower()
+
+    bad_utf8 = client.post(
+        "/api/upload/inventory",
+        files={"file": ("utf8.csv", b"\xff\xfe\x00invalid", "text/csv")},
+    )
+    assert bad_utf8.status_code == 422
+    assert "utf-8" in bad_utf8.text.lower()
+
+    header_only = client.post(
+        "/api/upload/inventory",
+        files={
+            "file": (
+                "empty_rows.csv",
+                b"facility_id,medicine_id,batch_id,quantity,expiry_date\n\n",
+                "text/csv",
+            )
+        },
+    )
+    assert header_only.status_code == 422
+    assert "at least one" in header_only.text.lower()
+
+    bad_received = client.post(
+        "/api/upload/inventory",
+        files={
+            "file": (
+                "bad_rec.csv",
+                b"facility_id,medicine_id,batch_id,quantity,expiry_date,received_date\nFAC-A,MED-X,B1,10,2027-06-01,not-a-date\n",
+                "text/csv",
+            )
+        },
+    )
+    assert bad_received.status_code == 422
+    assert "received_date" in bad_received.text.lower() or "invalid iso date" in bad_received.text.lower()
+
+    tab_formula = client.post(
+        "/api/upload/inventory",
+        files={
+            "file": (
+                "tab_inj.csv",
+                b"facility_id,medicine_id,batch_id,quantity,expiry_date\n\tFAC-A,MED-X,B1,10,2027-06-01\n",
+                "text/csv",
+            )
+        },
+    )
+    assert tab_formula.status_code == 422
+    assert "formula injection" in tab_formula.text.lower()
+

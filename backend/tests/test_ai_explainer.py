@@ -423,3 +423,64 @@ def test_explain_supports_dotted_ids_from_uploaded_csv(client: TestClient) -> No
     body = res.json()
     assert body["source"] == "rules"
     assert any(af["facility_id"] == "FAC.01" for af in body["affected_facilities"])
+
+
+def test_hallucinated_action_reference_id_downgrades_to_rules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clear_explain_cache()
+
+    def bad_ref_call(**_kwargs: object) -> _GeminiExplainPayload:
+        return _GeminiExplainPayload(
+            summary="Facility A needs immediate action on Medicine X.",
+            why_it_happens="Final decisions belong to authorised personnel.",
+            affected_facilities=[
+                _GeminiAffectedFacility(
+                    facility_id="FAC-A",
+                    facility_name="Facility A — Primary Health Clinic",
+                    role="shortage_recipient",
+                    impact="Low stock.",
+                )
+            ],
+            recommended_actions=[
+                _GeminiRecommendedAction(
+                    action_type="redistribution",
+                    priority="immediate",
+                    title="Execute non-existent transfer",
+                    detail="Hallucinated reference ID should be blocked.",
+                    reference_id="REDIST-HALLUCINATED-999",
+                )
+            ],
+            confidence=0.88,
+            factors=[
+                _GeminiFactor(
+                    name="Stock",
+                    label="Stock",
+                    value="5 units",
+                    impact="negative",
+                    direction="down",
+                    weight=0.8,
+                )
+            ],
+        )
+
+    monkeypatch.setattr(ai_explainer, "_invoke_gemini_sync", bad_ref_call)
+    app = create_app(Settings(_env_file=None, gemini_api_key=SecretStr("synthetic-token")))
+    with TestClient(app) as c:
+        res = c.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "forecast",
+                "facility_id": "FAC-A",
+                "medicine_id": "MED-X",
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["source"] == "rules"
+        assert all(
+            act.get("reference_id") != "REDIST-HALLUCINATED-999"
+            for act in body["recommended_actions"]
+        )
+

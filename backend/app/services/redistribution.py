@@ -310,12 +310,13 @@ def generate_redistribution_proposals(
         medicines_map = store.medicines
         as_of_date = store.as_of_date
 
-        # Collect batches, stock totals, and per-batch available quantities
+        # Collect usable (unexpired) batches, stock totals, and per-batch quantities.
+        # Expired stock (days_to_expiry <= 0) must not count toward donor safety reserves.
         batches_by_pair: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
         pair_stock: dict[tuple[str, str], int] = defaultdict(int)
         batch_remaining: dict[tuple[str, str, str], int] = {}
         for batch in store.batches:
-            if batch.quantity <= 0:
+            if batch.quantity <= 0 or (batch.expiry_date - as_of_date).days <= 0:
                 continue
             batches_by_pair[(batch.facility_id, batch.medicine_id)].append(batch)
             pair_stock[(batch.facility_id, batch.medicine_id)] += batch.quantity
