@@ -18,3 +18,4 @@
 backend/tests
 frontend/src/test
 frontend/e2e
+.vercel

@@ -16,6 +16,6 @@ coverage:
 	cd frontend && npm run test:coverage
 
 lint:
-	cd backend && .venv/bin/ruff check app tests
+	cd backend && .venv/bin/ruff check app tests ../api/index.py
 	cd frontend && npm run lint && npm run typecheck
 

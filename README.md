@@ -76,6 +76,16 @@ MedSupply combines deterministic operational analytics on a FastAPI backend with
      --set-secrets GEMINI_API_KEY=gemini-api-key:latest \
      --set-env-vars ALLOWED_ORIGINS=https://<your-cloud-run-service-url>
    ```
+5. **Deploy Single-Origin Frontend + FastAPI on Vercel (Encrypted Secret Env Vars):**
+   ```bash
+   vercel link --yes --project medsupply
+   printf '%s' "<your-gemini-api-key>" | vercel env add GEMINI_API_KEY --environment production,preview --type secret --yes
+   vercel env add VITE_USE_MOCK --environment production,preview --no-sensitive --value "false" --yes
+   vercel env add VITE_API_BASE_URL --environment production,preview --no-sensitive --value "/" --yes
+   vercel env add ALLOWED_ORIGINS --environment production,preview --no-sensitive --value "https://<your-vercel-domain>" --yes
+   vercel deploy --prod --yes
+   ```
+   Routes `/api/*` run via `api/index.py` (wrapping `backend/app/main.py` with `sample_data/**` bundled via `vercel.json`), while built React/Vite SPA assets serve from `frontend/dist`.
 
 ## Testing
 

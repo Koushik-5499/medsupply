@@ -256,46 +256,68 @@ export function PredictionsPage() {
         </div>
       </div>
 
-      {isLoading || !data ? (
-        <div className="panel-card">
-          <Skeleton
-            lines={6}
-            height="2rem"
-            label="Loading predictions and expiry data"
-          />
-        </div>
-      ) : activeTab === 'predictions' ? (
-        <div
-          id="panel-predictions"
-          role="tabpanel"
-          aria-labelledby="tab-predictions"
-          className="page-stack"
-        >
-          <DataTable
-            caption="Stockout Predictions by Urgency"
-            captionSubtitle="Click any row or press View trend to inspect historical consumption and forecast details"
-            columns={columns}
-            rows={sortedForecasts}
-            getRowKey={(f) => `${f.facility_id}::${f.medicine_id}`}
-            selectedRowKey={selectedKey}
-            onRowClick={(f) => {
-              const key = `${f.facility_id}::${f.medicine_id}`;
-              setSelectedKey((prev) => (prev === key ? null : key));
-            }}
-          />
+      <div
+        id="panel-predictions"
+        role="tabpanel"
+        aria-labelledby="tab-predictions"
+        hidden={activeTab !== 'predictions'}
+        className="page-stack"
+      >
+        {activeTab === 'predictions' ? (
+          isLoading || !data ? (
+            <div className="panel-card">
+              <Skeleton
+                lines={6}
+                height="2rem"
+                label="Loading predictions and expiry data"
+              />
+            </div>
+          ) : (
+            <>
+              <DataTable
+                caption="Stockout Predictions by Urgency"
+                captionSubtitle="Click any row or press View trend to inspect historical consumption and forecast details"
+                columns={columns}
+                rows={sortedForecasts}
+                getRowKey={(f) => `${f.facility_id}::${f.medicine_id}`}
+                selectedRowKey={selectedKey}
+                onRowClick={(f) => {
+                  const key = `${f.facility_id}::${f.medicine_id}`;
+                  setSelectedKey((prev) => (prev === key ? null : key));
+                }}
+              />
 
-          {selectedForecast ? (
-            <ForecastDetailDrawer
-              forecast={selectedForecast}
-              onClose={() => setSelectedKey(null)}
-            />
-          ) : null}
-        </div>
-      ) : (
-        <div id="panel-expiry" role="tabpanel" aria-labelledby="tab-expiry">
-          <ExpiryTabPanel expiry={data.expiry} />
-        </div>
-      )}
+              {selectedForecast ? (
+                <ForecastDetailDrawer
+                  forecast={selectedForecast}
+                  onClose={() => setSelectedKey(null)}
+                />
+              ) : null}
+            </>
+          )
+        ) : null}
+      </div>
+
+      <div
+        id="panel-expiry"
+        role="tabpanel"
+        aria-labelledby="tab-expiry"
+        hidden={activeTab !== 'expiry'}
+      >
+        {activeTab === 'expiry' ? (
+          isLoading || !data ? (
+            <div className="panel-card">
+              <Skeleton
+                lines={6}
+                height="2rem"
+                label="Loading predictions and expiry data"
+              />
+            </div>
+          ) : (
+            <ExpiryTabPanel expiry={data.expiry} />
+          )
+        ) : null}
+      </div>
     </div>
   );
 }
