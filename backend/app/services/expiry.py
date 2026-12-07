@@ -3,7 +3,13 @@ from collections.abc import Sequence
 from datetime import date
 
 from app.data.records import BatchRecord, ScenarioStore
-from app.models.analytics import ExpiryResponse, ExpiryRiskBatch, ExpirySummary, ForecastItem
+from app.models.analytics import (
+    ExpiryResponse,
+    ExpiryRiskBatch,
+    ExpirySummary,
+    ForecastItem,
+    ForecastResponse,
+)
 from app.models.common import RiskLevel
 from app.services.forecasting import RiskThresholds, build_forecasts_for_store
 
@@ -157,30 +163,38 @@ def build_expiry_for_store(
     medicine_id: str | None = None,
     horizon_days: int = 30,
     thresholds: RiskThresholds | None = None,
+    forecast_resp: ForecastResponse | None = None,
 ) -> ExpiryResponse:
     """Analyze all batches in a store via FEFO simulation without performing I/O."""
-    fac_map = {f.facility_id: f for f in store.facilities}
-    cold_chain_by_fac = {f.facility_id: f.cold_chain for f in store.facilities}
+    with store.lock:
+        fac_map = {f.facility_id: f for f in store.facilities}
+        cold_chain_by_fac = {f.facility_id: f.cold_chain for f in store.facilities}
 
-    forecast_resp = build_forecasts_for_store(store, thresholds=thresholds)
-    forecast_by_pair: dict[tuple[str, str], ForecastItem] = {}
-    forecasts_by_med: dict[str, list[ForecastItem]] = defaultdict(list)
-    for fc in forecast_resp.forecasts:
-        forecast_by_pair[(fc.facility_id, fc.medicine_id)] = fc
-        forecasts_by_med[fc.medicine_id].append(fc)
+        active_forecasts = forecast_resp or build_forecasts_for_store(
+            store, thresholds=thresholds
+        )
+        forecast_by_pair: dict[tuple[str, str], ForecastItem] = {}
+        forecasts_by_med: dict[str, list[ForecastItem]] = defaultdict(list)
+        for fc in active_forecasts.forecasts:
+            forecast_by_pair[(fc.facility_id, fc.medicine_id)] = fc
+            forecasts_by_med[fc.medicine_id].append(fc)
 
-    batches_by_pair: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
-    for batch in store.batches:
-        if facility_id and batch.facility_id != facility_id:
-            continue
-        if medicine_id and batch.medicine_id != medicine_id:
-            continue
-        batches_by_pair[(batch.facility_id, batch.medicine_id)].append(batch)
+        batches_by_pair: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
+        for batch in store.batches:
+            if facility_id and batch.facility_id != facility_id:
+                continue
+            if medicine_id and batch.medicine_id != medicine_id:
+                continue
+            batches_by_pair[(batch.facility_id, batch.medicine_id)].append(batch)
+
+        medicines_map = store.medicines
+        as_of_date = store.as_of_date
+        scenario_id = store.scenario
 
     at_risk_batches: list[ExpiryRiskBatch] = []
     for (fac_id, med_id), pair_batches in sorted(batches_by_pair.items()):
         fac = fac_map.get(fac_id)
-        med = store.medicines.get(med_id)
+        med = medicines_map.get(med_id)
         fc = forecast_by_pair.get((fac_id, med_id))
         avg_daily = fc.avg_daily_consumption if fc else 0.0
         cold_req = med.cold_chain_required if med else False
@@ -205,7 +219,7 @@ def build_expiry_for_store(
                 medicine_name=med.name if med else med_id,
                 batches=pair_batches,
                 avg_daily_consumption=avg_daily,
-                as_of_date=store.as_of_date,
+                as_of_date=as_of_date,
                 unit_cost_usd=med.unit_cost_usd if med else 1.0,
                 horizon_days=horizon_days,
                 shortage_recipient=recipient,
@@ -220,8 +234,8 @@ def build_expiry_for_store(
     total_value = round(sum(b.estimated_wastage_value_usd for b in at_risk_batches), 2)
 
     return ExpiryResponse(
-        scenario=store.scenario,
-        as_of_date=store.as_of_date.isoformat(),
+        scenario=scenario_id,
+        as_of_date=as_of_date.isoformat(),
         horizon_days=horizon_days,
         summary=ExpirySummary(
             at_risk_batches=len(at_risk_batches),

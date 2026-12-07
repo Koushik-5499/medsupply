@@ -38,10 +38,14 @@ export function SettingsPage() {
         />
         <StatCard
           title="Active Scenario"
-          value={scenario === 'challenge' ? 'Challenge' : scenario === 'extended' ? 'Extended' : 'Uploaded'}
-          subtitle={
-            data ? `As of ${data.as_of_date}` : 'Simulated healthcare dataset'
+          value={
+            scenario === 'challenge'
+              ? 'Challenge'
+              : scenario === 'extended'
+                ? 'Extended'
+                : 'Uploaded'
           }
+          subtitle={data ? `As of ${data.as_of_date}` : 'Simulated healthcare dataset'}
           icon={<LowRiskIcon />}
           accent="brand"
           loading={isLoading && !data}
@@ -80,7 +84,8 @@ export function SettingsPage() {
             </h2>
             <p className="panel-description">
               Only the <strong>pharmacist</strong> role may approve or reject
-              redistribution transfers (`403 FORBIDDEN` when set to <code>viewer</code>).
+              redistribution transfers (<code>403 FORBIDDEN</code> when set to{' '}
+              <code>viewer</code>).
             </p>
           </div>
           {data ? (
@@ -106,7 +111,9 @@ export function SettingsPage() {
               value={userRole}
               onChange={(e) => setUserRole(e.target.value as ClientUserRole)}
             >
-              <option value="pharmacist">pharmacist (can approve/reject transfers)</option>
+              <option value="pharmacist">
+                pharmacist (can approve/reject transfers)
+              </option>
               <option value="viewer">viewer (read-only)</option>
             </select>
           </div>
@@ -134,4 +141,3 @@ export function SettingsPage() {
     </div>
   );
 }
-

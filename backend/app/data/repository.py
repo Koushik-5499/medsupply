@@ -2,6 +2,7 @@ import csv
 import io
 import math
 import re
+import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
@@ -190,46 +191,51 @@ class InMemorySupplyRepository:
         self._max_upload_rows = max_upload_rows
         self._active_scenario: ScenarioId = default_scenario
         self._stores: dict[ScenarioId, ScenarioStore] = {}
+        self._lock = threading.RLock()
         self.reload_seeded()
 
     def reload_seeded(self) -> None:
         """Load challenge and extended CSV scenarios cleanly into memory."""
-        self._stores.clear()
-        for scenario_name in ("challenge", "extended"):
-            sid = cast(ScenarioId, scenario_name)
-            scenario_dir = self._sample_data_dir / scenario_name
-            if scenario_dir.exists():
-                self._stores[sid] = _load_scenario_dir(sid, scenario_dir)
-        self._active_scenario = (
-            self._default_scenario
-            if self._default_scenario in self._stores
-            else next(iter(self._stores), "challenge")
-        )
+        with self._lock:
+            self._stores.clear()
+            for scenario_name in ("challenge", "extended"):
+                sid = cast(ScenarioId, scenario_name)
+                scenario_dir = self._sample_data_dir / scenario_name
+                if scenario_dir.exists():
+                    self._stores[sid] = _load_scenario_dir(sid, scenario_dir)
+            self._active_scenario = (
+                self._default_scenario
+                if self._default_scenario in self._stores
+                else next(iter(self._stores), "challenge")
+            )
 
     @property
     def active_scenario(self) -> ScenarioId:
-        return self._active_scenario
+        with self._lock:
+            return self._active_scenario
 
     def available_scenarios(self) -> list[ScenarioId]:
         order: tuple[ScenarioId, ...] = ("challenge", "extended", "uploaded")
-        return [s for s in order if s in self._stores]
+        with self._lock:
+            return [s for s in order if s in self._stores]
 
     def get_store(self, scenario: ScenarioId | None = None) -> ScenarioStore:
-        target = scenario or self._active_scenario
-        store = self._stores.get(target)
-        if store is None:
-            message = (
-                "No uploaded CSV dataset is active yet. Upload inventory.csv first."
-                if target == "uploaded"
-                else f"Scenario '{target}' is not loaded."
-            )
-            raise AppError(
-                status_code=status.HTTP_404_NOT_FOUND,
-                code="INVALID_SCENARIO",
-                message=message,
-                details={"scenario": target},
-            )
-        return store
+        with self._lock:
+            target = scenario or self._active_scenario
+            store = self._stores.get(target)
+            if store is None:
+                message = (
+                    "No uploaded CSV dataset is active yet. Upload inventory.csv first."
+                    if target == "uploaded"
+                    else f"Scenario '{target}' is not loaded."
+                )
+                raise AppError(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    code="INVALID_SCENARIO",
+                    message=message,
+                    details={"scenario": target},
+                )
+            return store
 
     def replace_inventory_from_csv(
         self,
@@ -239,6 +245,14 @@ class InMemorySupplyRepository:
         content_type: str | None = None,
     ) -> UploadInventoryResponse:
         """Validate uploaded inventory.csv and store/replace the uploaded scenario."""
+        if scenario_name != "uploaded":
+            raise AppError(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                code="INVALID_QUERY_PARAM",
+                message="CSV uploads may only target the 'uploaded' scenario.",
+                details={"allowed_scenarios": ["uploaded"]},
+            )
+
         clean_name = (filename or "").strip()
         if not clean_name.lower().endswith(".csv"):
             raise AppError(
@@ -288,13 +302,21 @@ class InMemorySupplyRepository:
             ) from exc
 
         reader = csv.DictReader(io.StringIO(text))
-        fieldnames = [f.strip() for f in (reader.fieldnames or []) if f]
+        raw_fieldnames = [f.strip() for f in (reader.fieldnames or [])]
+        fieldnames = [f for f in raw_fieldnames if f]
         if not fieldnames:
             raise AppError(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 code="INVALID_CSV_FORMAT",
                 message="Uploaded CSV must contain a header row.",
                 details={"missing_columns": list(REQUIRED_UPLOAD_COLUMNS)},
+            )
+        if any(not f for f in raw_fieldnames) or len(fieldnames) != len(set(fieldnames)):
+            raise AppError(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                code="INVALID_CSV_FORMAT",
+                message="Uploaded CSV header contains empty or duplicate column names.",
+                details={"missing_columns": [], "row_errors": []},
             )
         if len(fieldnames) > 25:
             raise AppError(
@@ -320,32 +342,35 @@ class InMemorySupplyRepository:
         known_distances: dict[tuple[str, str], tuple[float, float]] = {}
         reference_date = DEFAULT_AS_OF_DATE
 
-        for seeded_id in ("challenge", "extended"):
-            seeded = self._stores.get(cast(ScenarioId, seeded_id))
-            if not seeded:
-                continue
-            reference_date = seeded.as_of_date
-            for fac in seeded.facilities:
-                known_facilities.setdefault(fac.facility_id, fac)
-            for med_id, med in seeded.medicines.items():
-                known_medicines.setdefault(med_id, med)
-            for key, cons in seeded.consumption.items():
-                known_consumption.setdefault(key, list(cons))
-            for pair, dist in seeded.distances.items():
-                known_distances.setdefault(pair, dist)
+        with self._lock:
+            for seeded_id in ("challenge", "extended"):
+                seeded = self._stores.get(cast(ScenarioId, seeded_id))
+                if not seeded:
+                    continue
+                reference_date = seeded.as_of_date
+                for fac in seeded.facilities:
+                    known_facilities.setdefault(fac.facility_id, fac)
+                for med_id, med in seeded.medicines.items():
+                    known_medicines.setdefault(med_id, med)
+                for key, cons in seeded.consumption.items():
+                    known_consumption.setdefault(key, list(cons))
+                for pair, dist in seeded.distances.items():
+                    known_distances.setdefault(pair, dist)
 
         batches: list[BatchRecord] = []
+        seen_batches: set[tuple[str, str, str]] = set()
         warnings: list[str] = []
         row_errors: list[dict[str, str | int]] = []
         rows_processed = 0
 
         for row_num, raw_row in enumerate(reader, start=2):
+            extra_cells = raw_row.get(None)
             raw_cells = {
                 k.strip(): (v if v is not None else "")
                 for k, v in raw_row.items()
                 if k
             }
-            if not any(val.strip() for val in raw_cells.values()):
+            if not any(val.strip() for val in raw_cells.values()) and not extra_cells:
                 continue
 
             rows_processed += 1
@@ -359,6 +384,31 @@ class InMemorySupplyRepository:
                     ),
                     details={"max_rows": self._max_upload_rows},
                 )
+
+            if extra_cells:
+                extra_list = (
+                    extra_cells if isinstance(extra_cells, list) else [str(extra_cells)]
+                )
+                blocked_extra = next(
+                    (
+                        val
+                        for val in extra_list
+                        if _is_formula_injection(str(val))
+                    ),
+                    None,
+                )
+                row_errors.append(
+                    {
+                        "row": row_num,
+                        "column": "extra",
+                        "message": (
+                            "Potential CSV formula injection blocked in overflow column."
+                            if blocked_extra is not None
+                            else "CSV row contains more columns than defined in header."
+                        ),
+                    }
+                )
+                continue
 
             # Block spreadsheet formula injection (=, +, -, @) before parsing fields.
             injection_col: str | None = None
@@ -452,6 +502,21 @@ class InMemorySupplyRepository:
             else:
                 rec_date = reference_date
 
+            batch_key = (fac_id, med_id, batch_id)
+            if batch_key in seen_batches:
+                row_errors.append(
+                    {
+                        "row": row_num,
+                        "column": "batch_id",
+                        "message": (
+                            f"Duplicate batch '{batch_id}' for {fac_id}/{med_id}; "
+                            "each (facility_id, medicine_id, batch_id) row must be unique."
+                        ),
+                    }
+                )
+                continue
+            seen_batches.add(batch_key)
+
             if fac_id not in known_facilities or med_id not in known_medicines:
                 warnings.append(
                     f"Row {row_num}: using fallback metadata for {fac_id}/{med_id}."
@@ -544,16 +609,17 @@ class InMemorySupplyRepository:
             if (b.facility_id, b.medicine_id) in known_consumption
         }
 
-        self._stores[scenario_name] = ScenarioStore(
-            scenario=scenario_name,
-            as_of_date=reference_date,
-            facilities=uploaded_facilities,
-            medicines=uploaded_medicines,
-            batches=batches,
-            consumption=uploaded_consumption,
-            distances=uploaded_distances,
-        )
-        self._active_scenario = scenario_name
+        with self._lock:
+            self._stores[scenario_name] = ScenarioStore(
+                scenario=scenario_name,
+                as_of_date=reference_date,
+                facilities=uploaded_facilities,
+                medicines=uploaded_medicines,
+                batches=batches,
+                consumption=uploaded_consumption,
+                distances=uploaded_distances,
+            )
+            self._active_scenario = scenario_name
 
         return UploadInventoryResponse(
             scenario=scenario_name,

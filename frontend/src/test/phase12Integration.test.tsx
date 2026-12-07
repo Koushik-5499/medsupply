@@ -6,7 +6,10 @@ import { AppRoutes } from '../App';
 import { apiClient, resetMockStore } from '../api';
 import { AppStateProvider } from '../context/AppStateContext';
 
-function renderRoute(path: string, initialScenario: 'challenge' | 'extended' | 'uploaded' = 'challenge') {
+function renderRoute(
+  path: string,
+  initialScenario: 'challenge' | 'extended' | 'uploaded' = 'challenge'
+) {
   return render(
     <AppStateProvider initialTheme="dark" initialScenario={initialScenario}>
       <MemoryRouter initialEntries={[path]}>
@@ -56,7 +59,9 @@ describe('Phase 12 Frontend-Backend Alignment', () => {
       name: 'Orders Covered by Pending Redistribution Transfers',
     });
     expect(within(skipRegion).getByText('+19 units')).toBeInTheDocument();
-    expect(within(skipRegion).getByText(/raises effective stock to 24 units/i)).toBeInTheDocument();
+    expect(
+      within(skipRegion).getByText(/raises effective stock to 24 units/i)
+    ).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -129,4 +134,3 @@ describe('Phase 12 Frontend-Backend Alignment', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
-

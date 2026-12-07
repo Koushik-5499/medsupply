@@ -396,3 +396,30 @@ def test_gemini_error_deprecation_and_other_rule_contexts(
         )
         assert net_exp.status_code == 200
         assert net_exp.json()["source"] == "rules"
+
+
+def test_explain_supports_dotted_ids_from_uploaded_csv(client: TestClient) -> None:
+    csv_body = (
+        b"facility_id,medicine_id,batch_id,quantity,expiry_date\n"
+        b"FAC.01,MED.01,BAT.01,24,2027-06-01\n"
+    )
+    up = client.post(
+        "/api/upload/inventory",
+        files={"file": ("dotted.csv", csv_body, "text/csv")},
+    )
+    assert up.status_code == 200
+
+    res = client.post(
+        "/api/explain",
+        json={
+            "scenario": "uploaded",
+            "context_type": "forecast",
+            "facility_id": "FAC.01",
+            "medicine_id": "MED.01",
+            "batch_id": "BAT.01",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["source"] == "rules"
+    assert any(af["facility_id"] == "FAC.01" for af in body["affected_facilities"])

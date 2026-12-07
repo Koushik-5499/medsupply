@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Skeleton } from '../components';
 import {
   BrandPulseIcon,
   CloseIcon,
@@ -23,6 +24,7 @@ export function AppShell() {
   const location = useLocation();
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const prevPathRef = useRef<string>(location.pathname);
 
@@ -49,6 +51,30 @@ export function AppShell() {
       if (event.key === 'Escape') {
         setMobileMenuOpen(false);
         menuBtnRef.current?.focus();
+        return;
+      }
+
+      if (event.key === 'Tab' && sidebarRef.current) {
+        const focusables = Array.from(
+          sidebarRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (event.shiftKey) {
+          if (!active || active === first || !sidebarRef.current.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !sidebarRef.current.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -72,6 +98,7 @@ export function AppShell() {
 
       <aside
         id="primary-sidebar"
+        ref={sidebarRef}
         aria-label="Sidebar"
         className={`sidebar ${mobileMenuOpen ? 'sidebar--open' : ''}`}
       >
@@ -191,7 +218,15 @@ export function AppShell() {
           {`${currentNav.label} view active`}
         </div>
         <main id="main-content" ref={mainRef} className="main-content" tabIndex={-1}>
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="panel-card" role="status" aria-busy="true">
+                <Skeleton lines={6} height="2rem" label="Loading view content" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

@@ -28,38 +28,34 @@
 Shared formulas so frontend mock fixtures and backend services stay aligned:
 
 1. **Consumption Rate (`avg_daily_consumption`):**
-   - Computed across the active consumption window (`window_days`, default `60` days): `sum(units_consumed) / window_days`, rounded to 2 decimal places.
+   - Computed from the active consumption history using an exponentially weighted moving average (EWMA) over up to the trailing `30` days (`alpha = 2 / (n + 1)`), scaled by an automatic weekday multiplier when `>= 28` days of history show significant weekday demand variation (`cv_weekday >= 0.08`).
    - `recent_14d_avg` compares the trailing 14 days against the prior window (`> +12%` → `"increasing"`, `< -12%` → `"decreasing"`, else `"stable"`).
 2. **Stockout Horizon (`days_to_stockout` & `risk_level`):**
    - If `current_stock <= 0`: `days_to_stockout = 0.0`, `predicted_stockout_date = as_of_date`, `risk_level = "critical"`.
    - If `avg_daily_consumption == 0` and `current_stock > 0`: `days_to_stockout = null`, `predicted_stockout_date = null`, `risk_level = "low"`.
    - Otherwise: `days_to_stockout = round(current_stock / avg_daily_consumption, 1)`, `predicted_stockout_date = as_of_date + floor(current_stock / avg_daily_consumption) days`.
-   - **Risk Level Thresholds:**
-     - `"critical"`: `days_to_stockout <= 7.0`
-     - `"high"`: `7.0 < days_to_stockout <= 14.0`
-     - `"medium"`: `14.0 < days_to_stockout <= 30.0`
-     - `"low"`: `days_to_stockout > 30.0` or `null`
+   - **Risk Level Thresholds (configurable; backend defaults):**
+     - `"critical"`: `days_to_stockout <= 4.0`
+     - `"high"`: `4.0 < days_to_stockout <= 7.0`
+     - `"medium"`: `7.0 < days_to_stockout <= 14.0`
+     - `"low"`: `days_to_stockout > 14.0` or `null`
 3. **Expiry Wastage (`units_likely_to_expire`):**
-   - Batches are consumed FEFO (First Expired, First Out).
+   - Batches are consumed FEFO (First Expired, First Out) sequentially across earlier-expiring batches.
    - For each batch with `days_to_expiry <= horizon_days` (default `30` days):
-     - `projected_usage_before_expiry = round(max(0, days_to_expiry) * avg_daily_consumption)` (accounting for any earlier-expiring batch consumed first).
+     - `projected_usage_before_expiry = min(batch.quantity, round(max(0, days_to_expiry * avg_daily_consumption - cumulative_consumed_prior)))`.
      - `units_likely_to_expire = max(0, batch.quantity - projected_usage_before_expiry)`.
      - Included in `GET /api/expiry` whenever `units_likely_to_expire > 0` or `days_to_expiry <= 14`.
 4. **Redistribution Constraints:**
-   - Donor must have surplus above a safety reserve (`>= 21` days of cover after transfer, or expiring batch stock that would otherwise go unused).
-   - Recipient must have shortage risk (`days_to_stockout <= 14.0`).
+   - Donor must hold surplus above safety reserve (`safety_stock_days = 21`, minus projected local consumption until batch expiry).
+   - Recipient has shortage need below `target_cover_days = 18` with `days_to_stockout <= 14.0`.
    - **Cold-Chain Rule:** If `medicine.cold_chain_required == true`, BOTH `from_facility.cold_chain` and `to_facility.cold_chain` MUST be `true`.
-   - **Transit Feasibility:** `transit_hours` must be substantially shorter than the donor batch's remaining shelf life (`transit_hours / 24 < days_to_expiry`).
+   - **Transit & Shelf-Life Feasibility:** `transit_hours / 24 < recipient_days_to_stockout`, transfer quantity `<= max_vehicle_capacity (120)`, and remaining shelf life upon arrival `>= 7` days.
+   - Each proposal carries structured `constraint_checks[]` and decisions append to `audit_log[]`.
 5. **Procurement Planning:**
-   - Default `safety_stock_days = 7`, `target_cover_days = 30`.
+   - Backend defaults: `safety_stock_days = 10`, `review_period_days = 14`, `pack_size = 10`, `soon_slack_days = 5`.
    - `reorder_point = ceil(avg_daily_consumption * (lead_time_days + safety_stock_days))`
-   - `recommended_quantity = max(0, ceil(avg_daily_consumption * (target_cover_days + lead_time_days)) - current_stock)`
-   - `days_until_reorder = max(0, floor((current_stock - reorder_point) / avg_daily_consumption))`
-   - `order_by_date = as_of_date + days_until_reorder days`
-   - Included when `days_until_reorder <= 14` and `recommended_quantity > 0`:
-     - `"immediate"`: `current_stock <= reorder_point` (`order_by_date == as_of_date`)
-     - `"soon"`: `1 <= days_until_reorder <= 10`
-     - `"planned"`: `10 < days_until_reorder <= 14`
+   - Pending incoming redistribution transfers adjust effective stock (`effective_stock = current_stock + incoming_transfer_units`); orders already lifted above `reorder_point` appear in `skipped_recommendations[]`.
+   - When needed, `recommended_quantity` is rounded up to the nearest `pack_size` multiple and classified into `"immediate"`, `"soon"`, or `"planned"`.
 
 ---
 
@@ -435,7 +431,7 @@ Returns facility-to-facility stock transfer proposals prioritizing shortage miti
   - `scenario` (optional): `"challenge" | "extended" | "uploaded"`
   - `status` (optional): `"pending" | "approved" | "rejected"`
   - `medicine_id` (optional): Filter by medicine ID
-- **Required Fields per Proposal:** `from_facility`, `to_facility`, `medicine`, `quantity`, `transit_hours`, `expiry_benefit` (integer units rescued from expiry), `status` (`pending|approved|rejected`), `reasons[]`.
+- **Required Fields per Proposal:** `from_facility`, `to_facility`, `medicine`, `quantity`, `transit_hours`, `expiry_benefit` (integer units rescued from expiry), `status` (`pending|approved|rejected`), `reasons[]`, plus optional `constraint_checks[]` and response-level `audit_log[]`.
 - **Response `200 OK`:**
 
 ```json
@@ -611,7 +607,7 @@ Returns supplier reorder recommendations per `(facility, medicine)` where stock 
   - `facility_id` (optional): Filter by facility ID
   - `medicine_id` (optional): Filter by medicine ID
   - `urgency` (optional): `"immediate" | "soon" | "planned"`
-- **Required Fields per Recommendation:** `reorder_point`, `recommended_quantity`, `order_by_date`, `lead_time_days`.
+- **Required Fields per Recommendation:** `reorder_point`, `recommended_quantity`, `order_by_date`, `lead_time_days` (plus optional `skipped_due_to_transfers` and `skipped_recommendations[]` when incoming transfers eliminate an order).
 - **Response `200 OK`:**
 
 ```json
@@ -840,10 +836,11 @@ Generates a human-readable, evidence-backed decision explanation for any stockou
 Uploads a CSV file matching the `inventory.csv` schema to populate or replace the `"uploaded"` scenario inventory dataset.
 
 - **Request:** `multipart/form-data`
-  - `file` (required): `.csv` file (max 500 KB) with header `facility_id,medicine_id,batch_id,quantity,expiry_date` and optional `received_date`.
-  - `scenario_name` (optional form field): Defaults to `"uploaded"`.
+  - `file` (required): `.csv` file (max 1 MB / 5,000 rows) with header `facility_id,medicine_id,batch_id,quantity,expiry_date` and optional `received_date`.
+  - `scenario_name` (optional form field): Defaults to `"uploaded"` (only `"uploaded"` is accepted; seeded scenarios `"challenge"` and `"extended"` cannot be overwritten).
 - **Validation Rules:**
-  - Must be valid UTF-8 CSV with required columns (`facility_id`, `medicine_id`, `batch_id`, `quantity`, `expiry_date`).
+  - Must be valid UTF-8 CSV with `.csv` extension, allowed CSV MIME type, non-empty unique column headers, required columns (`facility_id`, `medicine_id`, `batch_id`, `quantity`, `expiry_date`), no extra unmapped overflow columns, and unique `(facility_id, medicine_id, batch_id)` keys.
+  - Rejects spreadsheet formula-injection prefixes (`=`, `+`, `-`, `@`) and control characters in any cell.
   - `quantity` must be a non-negative integer.
   - `expiry_date` must be valid `YYYY-MM-DD`.
   - Unknown `facility_id` or `medicine_id` values generate structured warnings or `422 INVALID_CSV_FORMAT` if no baseline metadata matches.

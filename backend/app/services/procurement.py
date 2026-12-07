@@ -5,9 +5,11 @@ from datetime import timedelta
 
 from app.data.records import ScenarioStore
 from app.models.analytics import (
+    ForecastResponse,
     ProcurementRecommendation,
     ProcurementResponse,
     ProcurementSummary,
+    RedistributionProposal,
     SkippedProcurement,
 )
 from app.models.common import ProcurementUrgency
@@ -60,6 +62,8 @@ def build_procurement_recommendations(
     thresholds: RiskThresholds | None = None,
     config: ProcurementConfig | None = None,
     redistribution_config: RedistributionConfig | None = None,
+    forecast_resp: ForecastResponse | None = None,
+    proposals: list[RedistributionProposal] | None = None,
 ) -> ProcurementResponse:
     """
     Generate supplier reorder recommendations and skip notices where pending
@@ -69,20 +73,34 @@ def build_procurement_recommendations(
     cfg = config or ProcurementConfig()
     effective_thresholds = thresholds or RiskThresholds()
 
-    forecast_resp = build_forecasts_for_store(store, thresholds=effective_thresholds)
-
-    # Pending proposals represent incoming stock not yet committed into store.batches.
-    # Approved proposals have already updated store.batches and must not be double-counted.
-    proposals = (
-        store.proposals
-        if store.proposals is not None
-        else generate_redistribution_proposals(
-            store, thresholds=effective_thresholds, config=redistribution_config
+    with store.lock:
+        active_forecasts = forecast_resp or build_forecasts_for_store(
+            store, thresholds=effective_thresholds
         )
-    )
+
+        # Pending proposals represent incoming stock not yet committed into store.batches.
+        # Approved proposals have already updated store.batches and must not be double-counted.
+        active_proposals = (
+            proposals
+            if proposals is not None
+            else (
+                store.proposals
+                if store.proposals is not None
+                else generate_redistribution_proposals(
+                    store,
+                    thresholds=effective_thresholds,
+                    config=redistribution_config,
+                    forecast_resp=active_forecasts,
+                )
+            )
+        )
+        medicines_map = store.medicines
+        as_of_date = store.as_of_date
+        scenario_id = store.scenario
+
     incoming_by_pair: dict[tuple[str, str], int] = defaultdict(int)
     incoming_sources: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for proposal in proposals:
+    for proposal in active_proposals:
         if proposal.status == "pending":
             key = (proposal.to_facility, proposal.medicine)
             incoming_by_pair[key] += proposal.quantity
@@ -99,7 +117,7 @@ def build_procurement_recommendations(
         "planned": 2,
     }
 
-    for fc in forecast_resp.forecasts:
+    for fc in active_forecasts.forecasts:
         if facility_id and fc.facility_id != facility_id:
             continue
         if medicine_id and fc.medicine_id != medicine_id:
@@ -107,7 +125,7 @@ def build_procurement_recommendations(
         if fc.avg_daily_consumption <= 0:
             continue
 
-        med = store.medicines.get(fc.medicine_id)
+        med = medicines_map.get(fc.medicine_id)
         if med is None:
             continue
 
@@ -162,7 +180,7 @@ def build_procurement_recommendations(
         if urgency and rec_urgency != urgency:
             continue
 
-        order_by = (store.as_of_date + timedelta(days=offset_days)).isoformat()
+        order_by = (as_of_date + timedelta(days=offset_days)).isoformat()
         estimated_cost = round(recommended_qty * med.unit_cost_usd, 2)
 
         transfer_clause = (
@@ -224,8 +242,8 @@ def build_procurement_recommendations(
         rec.id = f"PROC-{index:03d}"
 
     return ProcurementResponse(
-        scenario=store.scenario,
-        as_of_date=store.as_of_date.isoformat(),
+        scenario=scenario_id,
+        as_of_date=as_of_date.isoformat(),
         summary=ProcurementSummary(
             total_recommendations=len(recommendations),
             immediate_orders=sum(1 for r in recommendations if r.urgency == "immediate"),

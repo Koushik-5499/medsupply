@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { apiClient, useApiQuery } from '../api';
 import {
   DataTable,
@@ -43,6 +43,28 @@ export function PredictionsPage() {
   const { scenario } = useAppState();
   const [activeTab, setActiveTab] = useState<'predictions' | 'expiry'>('predictions');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const predictionsTabRef = useRef<HTMLButtonElement>(null);
+  const expiryTabRef = useRef<HTMLButtonElement>(null);
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    let nextTab: 'predictions' | 'expiry' | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      nextTab = activeTab === 'predictions' ? 'expiry' : 'predictions';
+    } else if (event.key === 'Home') {
+      nextTab = 'predictions';
+    } else if (event.key === 'End') {
+      nextTab = 'expiry';
+    }
+
+    if (!nextTab) return;
+    event.preventDefault();
+    setActiveTab(nextTab);
+    if (nextTab === 'predictions') {
+      predictionsTabRef.current?.focus();
+    } else {
+      expiryTabRef.current?.focus();
+    }
+  };
 
   const { data, isLoading, error, retry } = useApiQuery<PredictionsBundle>(
     async (signal) => {
@@ -204,23 +226,29 @@ export function PredictionsPage() {
 
         <div className="page-tablist" role="tablist" aria-label="Predictions views">
           <button
+            ref={predictionsTabRef}
             id="tab-predictions"
             type="button"
             role="tab"
             className="page-tab-btn"
             aria-selected={activeTab === 'predictions'}
             aria-controls="panel-predictions"
+            tabIndex={activeTab === 'predictions' ? 0 : -1}
+            onKeyDown={handleTabKeyDown}
             onClick={() => setActiveTab('predictions')}
           >
             Stockout Predictions ({sortedForecasts.length})
           </button>
           <button
+            ref={expiryTabRef}
             id="tab-expiry"
             type="button"
             role="tab"
             className="page-tab-btn"
             aria-selected={activeTab === 'expiry'}
             aria-controls="panel-expiry"
+            tabIndex={activeTab === 'expiry' ? 0 : -1}
+            onKeyDown={handleTabKeyDown}
             onClick={() => setActiveTab('expiry')}
           >
             Expiry Risk ({data?.expiry.summary.at_risk_batches ?? 0})

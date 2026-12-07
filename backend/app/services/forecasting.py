@@ -215,12 +215,16 @@ def build_forecasts_for_store(
     thresholds: RiskThresholds | None = None,
 ) -> ForecastResponse:
     """Compute urgency-sorted forecasts across all stocked pairs in an in-memory store."""
-    fac_map = {f.facility_id: f for f in store.facilities}
-    stock_by_pair: dict[tuple[str, str], int] = defaultdict(int)
-    for batch in store.batches:
-        stock_by_pair[(batch.facility_id, batch.medicine_id)] += batch.quantity
+    with store.lock:
+        fac_map = {f.facility_id: f for f in store.facilities}
+        stock_by_pair: dict[tuple[str, str], int] = defaultdict(int)
+        for batch in store.batches:
+            stock_by_pair[(batch.facility_id, batch.medicine_id)] += batch.quantity
 
-    all_pairs = sorted(set(stock_by_pair.keys()) | set(store.consumption.keys()))
+        all_pairs = sorted(set(stock_by_pair.keys()) | set(store.consumption.keys()))
+        batches_as_of = store.as_of_date
+        consumption_copy = {k: list(v) for k, v in store.consumption.items()}
+        medicines_map = store.medicines
     forecasts: list[ForecastItem] = []
 
     for fac_id, med_id in all_pairs:
@@ -236,15 +240,15 @@ def build_forecasts_for_store(
             continue
 
         fac = fac_map.get(fac_id)
-        med = store.medicines.get(med_id)
+        med = medicines_map.get(med_id)
         item = forecast_pair(
             facility_id=fac_id,
             facility_name=fac.name if fac else fac_id,
             medicine_id=med_id,
             medicine_name=med.name if med else med_id,
             current_stock=stock_by_pair.get((fac_id, med_id), 0),
-            history=store.consumption.get((fac_id, med_id), []),
-            as_of_date=store.as_of_date,
+            history=consumption_copy.get((fac_id, med_id), []),
+            as_of_date=batches_as_of,
             window_days=window_days,
             thresholds=thresholds,
             include_history=include_history,

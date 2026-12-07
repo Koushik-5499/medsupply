@@ -10,8 +10,10 @@ from app.data.records import BatchRecord, FacilityRecord, MedicineRecord, Scenar
 from app.models.analytics import (
     ConstraintCheck,
     DecisionAuditEntry,
+    ExpiryResponse,
     ExpiryRiskBatch,
     ForecastItem,
+    ForecastResponse,
     RedistributionDecisionRequest,
     RedistributionDecisionResponse,
     RedistributionProposal,
@@ -264,6 +266,8 @@ def generate_redistribution_proposals(
     *,
     thresholds: RiskThresholds | None = None,
     config: RedistributionConfig | None = None,
+    forecast_resp: ForecastResponse | None = None,
+    expiry_resp: ExpiryResponse | None = None,
 ) -> list[RedistributionProposal]:
     """
     Compute prioritized, constraint-verified redistribution proposals across a store
@@ -271,199 +275,214 @@ def generate_redistribution_proposals(
     """
     cfg = config or RedistributionConfig()
     effective_thresholds = thresholds or RiskThresholds()
-    fac_map = {fac.facility_id: fac for fac in store.facilities}
+    with store.lock:
+        fac_map = {fac.facility_id: fac for fac in store.facilities}
 
-    forecast_resp = build_forecasts_for_store(store, thresholds=effective_thresholds)
-    expiry_resp = build_expiry_for_store(
-        store,
-        horizon_days=cfg.expiry_horizon_days,
-        thresholds=effective_thresholds,
-    )
-
-    fc_by_pair: dict[tuple[str, str], ForecastItem] = {
-        (fc.facility_id, fc.medicine_id): fc for fc in forecast_resp.forecasts
-    }
-
-    near_expiry_by_pair: dict[tuple[str, str], list[ExpiryRiskBatch]] = defaultdict(list)
-    expiring_units_by_batch: dict[tuple[str, str, str], int] = {}
-    for eb in expiry_resp.batches:
-        near_expiry_by_pair[(eb.facility_id, eb.medicine_id)].append(eb)
-        expiring_units_by_batch[(eb.facility_id, eb.medicine_id, eb.batch_id)] = (
-            eb.units_likely_to_expire
+        active_forecasts = forecast_resp or build_forecasts_for_store(
+            store, thresholds=effective_thresholds
+        )
+        active_expiry = (
+            expiry_resp
+            if expiry_resp is not None and expiry_resp.horizon_days == cfg.expiry_horizon_days
+            else build_expiry_for_store(
+                store,
+                horizon_days=cfg.expiry_horizon_days,
+                thresholds=effective_thresholds,
+                forecast_resp=active_forecasts,
+            )
         )
 
-    batches_by_pair: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
-    pair_stock: dict[tuple[str, str], int] = defaultdict(int)
-    batch_remaining: dict[tuple[str, str, str], int] = {}
-    for batch in store.batches:
-        if batch.quantity <= 0:
-            continue
-        batches_by_pair[(batch.facility_id, batch.medicine_id)].append(batch)
-        pair_stock[(batch.facility_id, batch.medicine_id)] += batch.quantity
-        batch_remaining[(batch.facility_id, batch.medicine_id, batch.batch_id)] = (
-            batch.quantity
+        fc_by_pair: dict[tuple[str, str], ForecastItem] = {
+            (fc.facility_id, fc.medicine_id): fc for fc in active_forecasts.forecasts
+        }
+
+        near_expiry_by_pair: dict[tuple[str, str], list[ExpiryRiskBatch]] = defaultdict(list)
+        expiring_units_by_batch: dict[tuple[str, str, str], int] = {}
+        for eb in active_expiry.batches:
+            near_expiry_by_pair[(eb.facility_id, eb.medicine_id)].append(eb)
+            expiring_units_by_batch[(eb.facility_id, eb.medicine_id, eb.batch_id)] = (
+                eb.units_likely_to_expire
+            )
+
+        # Snapshot immutable metadata while holding store.lock; keep lock held
+        # across the fast matching pass so concurrent writes cannot skew store state.
+        facilities_list = list(store.facilities)
+        medicines_map = store.medicines
+        as_of_date = store.as_of_date
+
+        # Collect batches, stock totals, and per-batch available quantities
+        batches_by_pair: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
+        pair_stock: dict[tuple[str, str], int] = defaultdict(int)
+        batch_remaining: dict[tuple[str, str, str], int] = {}
+        for batch in store.batches:
+            if batch.quantity <= 0:
+                continue
+            batches_by_pair[(batch.facility_id, batch.medicine_id)].append(batch)
+            pair_stock[(batch.facility_id, batch.medicine_id)] += batch.quantity
+            batch_remaining[(batch.facility_id, batch.medicine_id, batch.batch_id)] = (
+                batch.quantity
+            )
+
+        for pair_batches in batches_by_pair.values():
+            pair_batches.sort(key=lambda b: (b.expiry_date, b.received_date, b.batch_id))
+
+        # Track remaining donor surplus and expected local use until expiry per donor pair.
+        donor_safety: dict[tuple[str, str], int] = {}
+        donor_surplus: dict[tuple[str, str], int] = {}
+        for pair, stock in pair_stock.items():
+            fc = fc_by_pair.get(pair)
+            avg_daily = fc.avg_daily_consumption if fc else 0.0
+            safety_units = math.ceil(cfg.safety_stock_days * avg_daily)
+            expected_use = _compute_donor_expected_use_until_expiry(
+                near_expiry_by_pair.get(pair, [])
+            )
+            surplus = max(0, stock - safety_units - expected_use)
+            donor_safety[pair] = safety_units
+            donor_surplus[pair] = surplus
+
+        # Identify shortage recipients sorted by urgency (lowest days_to_stockout first).
+        recipients: list[tuple[ForecastItem, int]] = []
+        for fc in active_forecasts.forecasts:
+            if fc.avg_daily_consumption <= 0 or fc.days_to_stockout is None:
+                continue
+            if fc.days_to_stockout > effective_thresholds.medium_days:
+                continue
+            need = math.ceil(cfg.target_cover_days * fc.avg_daily_consumption) - fc.current_stock
+            if need > 0:
+                recipients.append((fc, need))
+
+        recipients.sort(
+            key=lambda item: (
+                item[0].days_to_stockout if item[0].days_to_stockout is not None else 9999.0,
+                -item[1],
+                item[0].facility_id,
+                item[0].medicine_id,
+            )
         )
 
-    for pair_batches in batches_by_pair.values():
-        pair_batches.sort(key=lambda b: (b.expiry_date, b.received_date, b.batch_id))
+        proposals: list[RedistributionProposal] = []
+        created_at_iso = f"{as_of_date.isoformat()}T08:00:00Z"
 
-    # Track remaining donor surplus and expected local use until expiry per donor pair.
-    donor_safety: dict[tuple[str, str], int] = {}
-    donor_surplus: dict[tuple[str, str], int] = {}
-    for pair, stock in pair_stock.items():
-        fc = fc_by_pair.get(pair)
-        avg_daily = fc.avg_daily_consumption if fc else 0.0
-        safety_units = math.ceil(cfg.safety_stock_days * avg_daily)
-        expected_use = _compute_donor_expected_use_until_expiry(
-            near_expiry_by_pair.get(pair, [])
-        )
-        surplus = max(0, stock - safety_units - expected_use)
-        donor_safety[pair] = safety_units
-        donor_surplus[pair] = surplus
+        for rec_fc, initial_need in recipients:
+            med = medicines_map.get(rec_fc.medicine_id)
+            rec_fac = fac_map.get(rec_fc.facility_id)
+            if med is None or rec_fac is None or rec_fc.days_to_stockout is None:
+                continue
 
-    # Identify shortage recipients sorted by urgency (lowest days_to_stockout first).
-    recipients: list[tuple[ForecastItem, int]] = []
-    for fc in forecast_resp.forecasts:
-        if fc.avg_daily_consumption <= 0 or fc.days_to_stockout is None:
-            continue
-        if fc.days_to_stockout > effective_thresholds.medium_days:
-            continue
-        need = math.ceil(cfg.target_cover_days * fc.avg_daily_consumption) - fc.current_stock
-        if need > 0:
-            recipients.append((fc, need))
+            remaining_need = initial_need
+            while remaining_need > 0:
+                candidates: list[_CandidateTransfer] = []
+                for donor_fac in facilities_list:
+                    donor_pair = (donor_fac.facility_id, rec_fc.medicine_id)
+                    avail_surplus = donor_surplus.get(donor_pair, 0)
+                    if avail_surplus <= 0:
+                        continue
 
-    recipients.sort(
-        key=lambda item: (
-            item[0].days_to_stockout if item[0].days_to_stockout is not None else 9999.0,
-            -item[1],
-            item[0].facility_id,
-            item[0].medicine_id,
-        )
-    )
+                    donor_fc = fc_by_pair.get(donor_pair)
+                    donor_avg = donor_fc.avg_daily_consumption if donor_fc else 0.0
+                    for batch in batches_by_pair.get(donor_pair, []):
+                        bkey = (donor_fac.facility_id, rec_fc.medicine_id, batch.batch_id)
+                        cand = _evaluate_candidate(
+                            store=store,
+                            donor_fac=donor_fac,
+                            rec_fac=rec_fac,
+                            med=med,
+                            batch=batch,
+                            batch_available=batch_remaining.get(bkey, 0),
+                            donor_available_surplus=avail_surplus,
+                            donor_current_remaining=pair_stock.get(donor_pair, 0),
+                            donor_safety_stock=donor_safety.get(donor_pair, 0),
+                            donor_avg_daily=donor_avg,
+                            rec_days_to_stockout=rec_fc.days_to_stockout,
+                            rec_remaining_need=remaining_need,
+                            batch_expiring_remaining=expiring_units_by_batch.get(bkey, 0),
+                            config=cfg,
+                        )
+                        if cand is not None:
+                            candidates.append(cand)
 
-    proposals: list[RedistributionProposal] = []
-    created_at_iso = f"{store.as_of_date.isoformat()}T08:00:00Z"
+                if not candidates:
+                    break
 
-    for rec_fc, initial_need in recipients:
-        med = store.medicines.get(rec_fc.medicine_id)
-        rec_fac = fac_map.get(rec_fc.facility_id)
-        if med is None or rec_fac is None or rec_fc.days_to_stockout is None:
-            continue
-
-        remaining_need = initial_need
-        while remaining_need > 0:
-            candidates: list[_CandidateTransfer] = []
-            for donor_fac in store.facilities:
-                donor_pair = (donor_fac.facility_id, rec_fc.medicine_id)
-                avail_surplus = donor_surplus.get(donor_pair, 0)
-                if avail_surplus <= 0:
-                    continue
-
-                donor_fc = fc_by_pair.get(donor_pair)
-                donor_avg = donor_fc.avg_daily_consumption if donor_fc else 0.0
-                for batch in batches_by_pair.get(donor_pair, []):
-                    bkey = (donor_fac.facility_id, rec_fc.medicine_id, batch.batch_id)
-                    cand = _evaluate_candidate(
-                        store=store,
-                        donor_fac=donor_fac,
-                        rec_fac=rec_fac,
-                        med=med,
-                        batch=batch,
-                        batch_available=batch_remaining.get(bkey, 0),
-                        donor_available_surplus=avail_surplus,
-                        donor_current_remaining=pair_stock.get(donor_pair, 0),
-                        donor_safety_stock=donor_safety.get(donor_pair, 0),
-                        donor_avg_daily=donor_avg,
-                        rec_days_to_stockout=rec_fc.days_to_stockout,
-                        rec_remaining_need=remaining_need,
-                        batch_expiring_remaining=expiring_units_by_batch.get(bkey, 0),
-                        config=cfg,
+                candidates.sort(
+                    key=lambda c: (
+                        -c.score,
+                        -c.expiry_benefit,
+                        c.distance_km,
+                        c.donor_facility.facility_id,
+                        c.batch.batch_id,
                     )
-                    if cand is not None:
-                        candidates.append(cand)
-
-            if not candidates:
-                break
-
-            candidates.sort(
-                key=lambda c: (
-                    -c.score,
-                    -c.expiry_benefit,
-                    c.distance_km,
-                    c.donor_facility.facility_id,
-                    c.batch.batch_id,
                 )
-            )
-            best = candidates[0]
-            donor_pair = (best.donor_facility.facility_id, med.medicine_id)
-            bkey = (best.donor_facility.facility_id, med.medicine_id, best.batch.batch_id)
+                best = candidates[0]
+                donor_pair = (best.donor_facility.facility_id, med.medicine_id)
+                bkey = (best.donor_facility.facility_id, med.medicine_id, best.batch.batch_id)
 
-            donor_surplus[donor_pair] -= best.quantity
-            pair_stock[donor_pair] -= best.quantity
-            batch_remaining[bkey] -= best.quantity
-            if bkey in expiring_units_by_batch:
-                expiring_units_by_batch[bkey] = max(
-                    0, expiring_units_by_batch[bkey] - best.expiry_benefit
+                donor_surplus[donor_pair] -= best.quantity
+                pair_stock[donor_pair] -= best.quantity
+                batch_remaining[bkey] -= best.quantity
+                if bkey in expiring_units_by_batch:
+                    expiring_units_by_batch[bkey] = max(
+                        0, expiring_units_by_batch[bkey] - best.expiry_benefit
+                    )
+                remaining_need -= best.quantity
+
+                prop_idx = len(proposals) + 1
+                cold_chain_ok = (
+                    True
+                    if not med.cold_chain_required
+                    else (best.donor_facility.cold_chain and best.recipient_facility.cold_chain)
                 )
-            remaining_need -= best.quantity
-
-            prop_idx = len(proposals) + 1
-            cold_chain_ok = (
-                True
-                if not med.cold_chain_required
-                else (best.donor_facility.cold_chain and best.recipient_facility.cold_chain)
-            )
-            checks = _build_constraint_checks(
-                donor_safety_stock=best.donor_safety_stock,
-                donor_remaining_after=best.donor_remaining_after,
-                transit_hours=best.transit_hours,
-                recipient_days_to_stockout=best.recipient_days_to_stockout,
-                quantity=best.quantity,
-                max_vehicle_capacity=cfg.max_vehicle_capacity,
-                remaining_shelf_life_days=best.remaining_shelf_life_days,
-                min_shelf_life_days=cfg.min_shelf_life_on_arrival_days,
-                cold_chain_required=med.cold_chain_required,
-                cold_chain_ok=cold_chain_ok,
-            )
-
-            days_to_exp = (best.batch.expiry_date - store.as_of_date).days
-            expiry_summary = (
-                f"Saves {best.expiry_benefit} units from expiring before "
-                f"{best.batch.expiry_date.isoformat()} ({days_to_exp}d left)"
-                if best.expiry_benefit > 0
-                else (
-                    f"Balances network stock using batch {best.batch.batch_id} "
-                    f"({days_to_exp}d shelf life remaining)"
-                )
-            )
-
-            proposals.append(
-                RedistributionProposal(
-                    id=f"REDIST-{prop_idx:03d}",
-                    from_facility=best.donor_facility.facility_id,
-                    from_facility_name=best.donor_facility.name,
-                    to_facility=best.recipient_facility.facility_id,
-                    to_facility_name=best.recipient_facility.name,
-                    medicine=med.medicine_id,
-                    medicine_name=med.name,
-                    batch_id=best.batch.batch_id,
-                    quantity=best.quantity,
-                    distance_km=best.distance_km,
+                checks = _build_constraint_checks(
+                    donor_safety_stock=best.donor_safety_stock,
+                    donor_remaining_after=best.donor_remaining_after,
                     transit_hours=best.transit_hours,
-                    expiry_benefit=best.expiry_benefit,
-                    expiry_benefit_summary=expiry_summary,
+                    recipient_days_to_stockout=best.recipient_days_to_stockout,
+                    quantity=best.quantity,
+                    max_vehicle_capacity=cfg.max_vehicle_capacity,
+                    remaining_shelf_life_days=best.remaining_shelf_life_days,
+                    min_shelf_life_days=cfg.min_shelf_life_on_arrival_days,
                     cold_chain_required=med.cold_chain_required,
-                    cold_chain_verified=cold_chain_ok,
-                    status="pending",
-                    priority_score=best.score,
-                    reasons=_build_reasons(best, med),
-                    constraint_checks=checks,
-                    created_at=created_at_iso,
+                    cold_chain_ok=cold_chain_ok,
                 )
-            )
 
-    proposals.sort(key=lambda p: (-p.priority_score, -p.expiry_benefit, p.id))
-    return proposals
+                days_to_exp = (best.batch.expiry_date - as_of_date).days
+                expiry_summary = (
+                    f"Saves {best.expiry_benefit} units from expiring before "
+                    f"{best.batch.expiry_date.isoformat()} ({days_to_exp}d left)"
+                    if best.expiry_benefit > 0
+                    else (
+                        f"Balances network stock using batch {best.batch.batch_id} "
+                        f"({days_to_exp}d shelf life remaining)"
+                    )
+                )
+
+                proposals.append(
+                    RedistributionProposal(
+                        id=f"REDIST-{prop_idx:03d}",
+                        from_facility=best.donor_facility.facility_id,
+                        from_facility_name=best.donor_facility.name,
+                        to_facility=best.recipient_facility.facility_id,
+                        to_facility_name=best.recipient_facility.name,
+                        medicine=med.medicine_id,
+                        medicine_name=med.name,
+                        batch_id=best.batch.batch_id,
+                        quantity=best.quantity,
+                        distance_km=best.distance_km,
+                        transit_hours=best.transit_hours,
+                        expiry_benefit=best.expiry_benefit,
+                        expiry_benefit_summary=expiry_summary,
+                        cold_chain_required=med.cold_chain_required,
+                        cold_chain_verified=cold_chain_ok,
+                        status="pending",
+                        priority_score=best.score,
+                        reasons=_build_reasons(best, med),
+                        constraint_checks=checks,
+                        created_at=created_at_iso,
+                    )
+                )
+
+        proposals.sort(key=lambda p: (-p.priority_score, -p.expiry_benefit, p.id))
+        return proposals
 
 
 def ensure_proposals(
@@ -471,13 +490,20 @@ def ensure_proposals(
     *,
     thresholds: RiskThresholds | None = None,
     config: RedistributionConfig | None = None,
+    forecast_resp: ForecastResponse | None = None,
+    expiry_resp: ExpiryResponse | None = None,
 ) -> list[RedistributionProposal]:
     """Lazily compute and cache proposals on the ScenarioStore."""
-    if store.proposals is None:
-        store.proposals = generate_redistribution_proposals(
-            store, thresholds=thresholds, config=config
-        )
-    return store.proposals
+    with store.lock:
+        if store.proposals is None:
+            store.proposals = generate_redistribution_proposals(
+                store,
+                thresholds=thresholds,
+                config=config,
+                forecast_resp=forecast_resp,
+                expiry_resp=expiry_resp,
+            )
+        return store.proposals
 
 
 def build_redistribution_response(
@@ -490,34 +516,35 @@ def build_redistribution_response(
     config: RedistributionConfig | None = None,
 ) -> RedistributionResponse:
     """Return redistribution proposals filtered by optional query params + audit log."""
-    all_proposals = ensure_proposals(store, thresholds=thresholds, config=config)
+    with store.lock:
+        all_proposals = ensure_proposals(store, thresholds=thresholds, config=config)
 
-    filtered = [
-        p
-        for p in all_proposals
-        if (not status_filter or p.status == status_filter)
-        and (
-            not facility_id
-            or p.from_facility == facility_id
-            or p.to_facility == facility_id
+        filtered = [
+            p
+            for p in all_proposals
+            if (not status_filter or p.status == status_filter)
+            and (
+                not facility_id
+                or p.from_facility == facility_id
+                or p.to_facility == facility_id
+            )
+            and (not medicine_id or p.medicine == medicine_id)
+        ]
+
+        return RedistributionResponse(
+            scenario=store.scenario,
+            as_of_date=store.as_of_date.isoformat(),
+            summary=RedistributionSummary(
+                total=len(filtered),
+                pending=sum(1 for p in filtered if p.status == "pending"),
+                approved=sum(1 for p in filtered if p.status == "approved"),
+                rejected=sum(1 for p in filtered if p.status == "rejected"),
+                total_units_proposed=sum(p.quantity for p in filtered),
+                total_expiry_units_saved=sum(p.expiry_benefit for p in filtered),
+            ),
+            proposals=filtered,
+            audit_log=list(store.audit_log),
         )
-        and (not medicine_id or p.medicine == medicine_id)
-    ]
-
-    return RedistributionResponse(
-        scenario=store.scenario,
-        as_of_date=store.as_of_date.isoformat(),
-        summary=RedistributionSummary(
-            total=len(filtered),
-            pending=sum(1 for p in filtered if p.status == "pending"),
-            approved=sum(1 for p in filtered if p.status == "approved"),
-            rejected=sum(1 for p in filtered if p.status == "rejected"),
-            total_units_proposed=sum(p.quantity for p in filtered),
-            total_expiry_units_saved=sum(p.expiry_benefit for p in filtered),
-        ),
-        proposals=filtered,
-        audit_log=list(store.audit_log),
-    )
 
 
 def _transfer_batch_in_store(
@@ -589,60 +616,61 @@ def apply_redistribution_decision(
     Approve or reject a pending redistribution proposal, mutate in-memory batches
     when approved, and append an immutable audit log entry.
     """
-    proposals = ensure_proposals(store, thresholds=thresholds, config=config)
-    proposal = next((p for p in proposals if p.id == proposal_id), None)
-    if proposal is None:
-        raise AppError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code="RESOURCE_NOT_FOUND",
-            message=f"Redistribution proposal '{proposal_id}' not found.",
+    with store.lock:
+        proposals = ensure_proposals(store, thresholds=thresholds, config=config)
+        proposal = next((p for p in proposals if p.id == proposal_id), None)
+        if proposal is None:
+            raise AppError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                code="RESOURCE_NOT_FOUND",
+                message=f"Redistribution proposal '{proposal_id}' not found.",
+            )
+
+        if proposal.status != "pending":
+            raise AppError(
+                status_code=status.HTTP_409_CONFLICT,
+                code="PROPOSAL_ALREADY_DECIDED",
+                message=f"Proposal '{proposal_id}' has already been {proposal.status}.",
+                details={"current_status": proposal.status},
+            )
+
+        ts = decided_at or datetime.now(UTC)
+        decided_iso = ts.astimezone(UTC).isoformat().replace("+00:00", "Z")
+        actor = (decision_request.decided_by or "").strip() or "supply-coordinator"
+
+        if decision_request.decision == "approve":
+            _transfer_batch_in_store(store, proposal)
+            new_status: ProposalStatus = "approved"
+            inventory_updated = True
+        else:
+            new_status = "rejected"
+            inventory_updated = False
+
+        proposal.status = new_status
+        proposal.decided_at = decided_iso
+        proposal.decision_note = decision_request.note
+
+        store.audit_log.append(
+            DecisionAuditEntry(
+                proposal_id=proposal.id,
+                decision=decision_request.decision,
+                decided_by=actor,
+                decided_at=decided_iso,
+                note=decision_request.note,
+                from_facility=proposal.from_facility,
+                to_facility=proposal.to_facility,
+                medicine=proposal.medicine,
+                quantity=proposal.quantity,
+            )
         )
 
-    if proposal.status != "pending":
-        raise AppError(
-            status_code=status.HTTP_409_CONFLICT,
-            code="PROPOSAL_ALREADY_DECIDED",
-            message=f"Proposal '{proposal_id}' has already been {proposal.status}.",
-            details={"current_status": proposal.status},
-        )
-
-    ts = decided_at or datetime.now(UTC)
-    decided_iso = ts.astimezone(UTC).isoformat().replace("+00:00", "Z")
-    actor = (decision_request.decided_by or "").strip() or "supply-coordinator"
-
-    if decision_request.decision == "approve":
-        _transfer_batch_in_store(store, proposal)
-        new_status: ProposalStatus = "approved"
-        inventory_updated = True
-    else:
-        new_status = "rejected"
-        inventory_updated = False
-
-    proposal.status = new_status
-    proposal.decided_at = decided_iso
-    proposal.decision_note = decision_request.note
-
-    store.audit_log.append(
-        DecisionAuditEntry(
-            proposal_id=proposal.id,
-            decision=decision_request.decision,
-            decided_by=actor,
+        return RedistributionDecisionResponse(
+            id=proposal.id,
+            status=new_status,
             decided_at=decided_iso,
+            decided_by=actor,
             note=decision_request.note,
-            from_facility=proposal.from_facility,
-            to_facility=proposal.to_facility,
-            medicine=proposal.medicine,
-            quantity=proposal.quantity,
+            inventory_updated=inventory_updated,
+            proposal=proposal,
         )
-    )
-
-    return RedistributionDecisionResponse(
-        id=proposal.id,
-        status=new_status,
-        decided_at=decided_iso,
-        decided_by=actor,
-        note=decision_request.note,
-        inventory_updated=inventory_updated,
-        proposal=proposal,
-    )
 

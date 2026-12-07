@@ -47,7 +47,7 @@ from app.services.redistribution import ensure_proposals
 
 logger = logging.getLogger("medsupply")
 
-_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _EXPLAIN_DISCLAIMER = (
     "Final clinical, transfer, and procurement decisions always belong to "
     "authorised personnel."
@@ -194,58 +194,74 @@ def _collect_grounded_facts(
     thresholds: RiskThresholds,
 ) -> tuple[GroundedSupplyFacts, AnalysisFocus]:
     """Validate enum inputs and collect computed supply-chain facts from all engines."""
-    known_fac_ids = {f.facility_id for f in store.facilities}
-    known_med_ids = set(store.medicines.keys())
-    known_batch_ids = {b.batch_id for b in store.batches}
+    with store.lock:
+        known_fac_ids = {f.facility_id for f in store.facilities}
+        known_med_ids = set(store.medicines.keys())
+        known_batch_ids = {b.batch_id for b in store.batches}
 
-    proposals = ensure_proposals(store, thresholds=thresholds)
-    forecast_resp = build_forecasts_for_store(store, thresholds=thresholds)
-    expiry_resp = build_expiry_for_store(
-        store,
-        horizon_days=settings.expiry_horizon_days,
-        thresholds=thresholds,
-    )
-    procurement_resp = build_procurement_recommendations(store, thresholds=thresholds)
+        forecast_resp = build_forecasts_for_store(store, thresholds=thresholds)
+        expiry_resp = build_expiry_for_store(
+            store,
+            horizon_days=settings.expiry_horizon_days,
+            thresholds=thresholds,
+            forecast_resp=forecast_resp,
+        )
+        proposals = ensure_proposals(
+            store,
+            thresholds=thresholds,
+            forecast_resp=forecast_resp,
+            expiry_resp=expiry_resp,
+        )
+        procurement_resp = build_procurement_recommendations(
+            store,
+            thresholds=thresholds,
+            forecast_resp=forecast_resp,
+            proposals=proposals,
+        )
 
-    known_entity_ids = {p.id for p in proposals} | {
-        r.id for r in procurement_resp.recommendations
-    }
+        known_entity_ids = {p.id for p in proposals} | {
+            r.id for r in procurement_resp.recommendations
+        }
 
-    focus_fac = _validate_identifier(
-        request.facility_id, field_name="facility_id", allowed_values=known_fac_ids
-    )
-    focus_med = _validate_identifier(
-        request.medicine_id, field_name="medicine_id", allowed_values=known_med_ids
-    )
-    focus_batch = _validate_identifier(
-        request.batch_id, field_name="batch_id", allowed_values=known_batch_ids
-    )
-    focus_entity = _validate_identifier(
-        request.entity_id, field_name="entity_id", allowed_values=known_entity_ids
-    )
+        focus_fac = _validate_identifier(
+            request.facility_id, field_name="facility_id", allowed_values=known_fac_ids
+        )
+        focus_med = _validate_identifier(
+            request.medicine_id, field_name="medicine_id", allowed_values=known_med_ids
+        )
+        focus_batch = _validate_identifier(
+            request.batch_id, field_name="batch_id", allowed_values=known_batch_ids
+        )
+        focus_entity = _validate_identifier(
+            request.entity_id, field_name="entity_id", allowed_values=known_entity_ids
+        )
 
-    # Infer facility/medicine context when an entity_id or batch_id is referenced directly.
-    if focus_entity:
-        prop = next((p for p in proposals if p.id == focus_entity), None)
-        if prop is not None:
-            focus_fac = focus_fac or prop.to_facility
-            focus_med = focus_med or prop.medicine
-        else:
-            proc = next(
-                (r for r in procurement_resp.recommendations if r.id == focus_entity),
-                None,
-            )
-            if proc is not None:
-                focus_fac = focus_fac or proc.facility_id
-                focus_med = focus_med or proc.medicine_id
+        # Infer facility/medicine context when an entity_id or batch_id is referenced directly.
+        if focus_entity:
+            prop = next((p for p in proposals if p.id == focus_entity), None)
+            if prop is not None:
+                focus_fac = focus_fac or prop.to_facility
+                focus_med = focus_med or prop.medicine
+            else:
+                proc = next(
+                    (r for r in procurement_resp.recommendations if r.id == focus_entity),
+                    None,
+                )
+                if proc is not None:
+                    focus_fac = focus_fac or proc.facility_id
+                    focus_med = focus_med or proc.medicine_id
 
-    if focus_batch:
-        batch_obj = next((b for b in store.batches if b.batch_id == focus_batch), None)
-        if batch_obj is not None:
-            focus_fac = focus_fac or batch_obj.facility_id
-            focus_med = focus_med or batch_obj.medicine_id
+        if focus_batch:
+            batch_obj = next((b for b in store.batches if b.batch_id == focus_batch), None)
+            if batch_obj is not None:
+                focus_fac = focus_fac or batch_obj.facility_id
+                focus_med = focus_med or batch_obj.medicine_id
 
-    analysis_focus = classify_analysis_focus(request.context_type, request.question)
+        analysis_focus = classify_analysis_focus(request.context_type, request.question)
+        medicines_map = store.medicines
+        facilities_list = list(store.facilities)
+        scenario_id = store.scenario
+        as_of_date = store.as_of_date
 
     # Include matching medicine facts across peer facilities when medicine is known
     # so cross-facility donors and expiring stock appear alongside shortage clinics.
@@ -263,11 +279,11 @@ def _collect_grounded_facts(
             predicted_stockout_date=fc.predicted_stockout_date,
             risk_level=fc.risk_level,
             confidence=fc.confidence,
-            lead_time_days=store.medicines[fc.medicine_id].lead_time_days,
-            unit_cost_usd=store.medicines[fc.medicine_id].unit_cost_usd,
+            lead_time_days=medicines_map[fc.medicine_id].lead_time_days,
+            unit_cost_usd=medicines_map[fc.medicine_id].unit_cost_usd,
         )
         for fc in forecast_resp.forecasts
-        if fc.medicine_id in store.medicines
+        if fc.medicine_id in medicines_map
         and (not focus_med or fc.medicine_id == focus_med)
         and (
             focus_med
@@ -366,8 +382,8 @@ def _collect_grounded_facts(
     ][:6]
 
     facts = GroundedSupplyFacts(
-        scenario=store.scenario,
-        as_of_date=store.as_of_date.isoformat(),
+        scenario=scenario_id,
+        as_of_date=as_of_date.isoformat(),
         context_type=request.context_type,
         analysis_focus=analysis_focus,
         focus_facility_id=focus_fac,
@@ -381,7 +397,7 @@ def _collect_grounded_facts(
                 facility_type=f.facility_type,
                 cold_chain=f.cold_chain,
             )
-            for f in store.facilities
+            for f in facilities_list
         ],
         forecasts=relevant_forecasts,
         expiring_batches=relevant_expiry,
@@ -908,10 +924,14 @@ async def generate_explanation(
         thresholds=effective_thresholds,
     )
 
-    fingerprint = _compute_store_fingerprint(store)
+    with store.lock:
+        fingerprint = _compute_store_fingerprint(store)
+        known_fac_ids = {f.facility_id for f in store.facilities}
+        store_scenario = store.scenario
+
     cache_key = "|".join(
         [
-            store.scenario,
+            store_scenario,
             fingerprint,
             request.context_type,
             facts.focus_facility_id or "",
@@ -928,7 +948,7 @@ async def generate_explanation(
     if cached is not None:
         logger.info(
             "Explain cache hit (scenario=%s, context=%s, facility=%s, medicine=%s, source=%s)",
-            store.scenario,
+            store_scenario,
             request.context_type,
             facts.focus_facility_id,
             facts.focus_medicine_id,
@@ -937,7 +957,6 @@ async def generate_explanation(
         return cached
 
     generated_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    known_fac_ids = {f.facility_id for f in store.facilities}
 
     if not settings.has_gemini_key:
         result = build_rule_based_explanation(facts, generated_at=generated_at)

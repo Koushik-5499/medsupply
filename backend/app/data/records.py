@@ -1,3 +1,4 @@
+import threading
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -62,4 +63,7 @@ class ScenarioStore:
     )
     proposals: list[RedistributionProposal] | None = None
     audit_log: list[DecisionAuditEntry] = field(default_factory=list)
+    lock: threading.RLock = field(
+        default_factory=threading.RLock, repr=False, compare=False
+    )
 

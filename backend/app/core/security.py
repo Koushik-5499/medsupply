@@ -1,5 +1,4 @@
 import hmac
-import re
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
@@ -22,8 +21,6 @@ _RATE_LIMITS: dict[str, str] = {
     "explain": "12/minute",
     "upload": "6/minute",
 }
-
-_SENSITIVE_HEADER_VALUE = re.compile(r"^[A-Za-z0-9._~+/=-]{1,256}$")
 
 
 def explain_rate_limit() -> str:

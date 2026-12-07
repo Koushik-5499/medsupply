@@ -90,12 +90,66 @@ describe('MedSupplyApiClient (mock mode)', () => {
     expect(facA?.total_quantity).toBe(20);
     expect(facB?.total_quantity).toBe(85);
 
+    const updatedFacilities = await client.getFacilities('challenge');
+    const facASummary = updatedFacilities.facilities.find(
+      (f) => f.facility_id === 'FAC-A'
+    );
+    const facBSummary = updatedFacilities.facilities.find(
+      (f) => f.facility_id === 'FAC-B'
+    );
+    expect(facASummary?.total_stock_units).toBe(120);
+    expect(facASummary?.critical_alerts).toBe(0);
+    expect(facBSummary?.total_stock_units).toBe(110);
+
+    const updatedExpiry = await client.getExpiry({ scenario: 'challenge' });
+    const batchBXAfter = updatedExpiry.batches.find((b) => b.batch_id === 'BAT-BX-01');
+    expect(batchBXAfter?.quantity).toBe(30);
+    expect(batchBXAfter?.units_likely_to_expire).toBe(0);
+    expect(updatedExpiry.summary.total_units_likely_to_expire).toBe(18);
+
     await expect(
       client.decideRedistribution('RED-CHAL-001', { decision: 'reject' }, 'challenge')
     ).rejects.toMatchObject({
       status: 409,
       code: 'PROPOSAL_ALREADY_DECIDED',
     });
+  });
+
+  it('does not auto-retry non-idempotent POST requests on transient 503 errors', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: 'INTERNAL_ERROR', message: 'Upstream busy' },
+        }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const httpClient = new MedSupplyApiClient({
+        useMock: false,
+        baseUrl: 'http://localhost:8000',
+        retries: 2,
+        retryDelayMs: 1,
+      });
+
+      await expect(
+        httpClient.explain({ scenario: 'challenge', context_type: 'network' })
+      ).rejects.toMatchObject({ status: 503 });
+
+      await expect(
+        httpClient.decideRedistribution(
+          'RED-CHAL-001',
+          { decision: 'approve' },
+          'challenge'
+        )
+      ).rejects.toMatchObject({ status: 503 });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('generates rule-based explain output and validates CSV uploads', async () => {

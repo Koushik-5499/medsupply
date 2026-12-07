@@ -297,6 +297,71 @@ function applyApprovedTransfer(
       fc.risk_level = riskFromDays(fc.days_to_stockout);
     }
   }
+
+  // Recompute forecast summary after transfer
+  dataset.forecast.summary = {
+    critical: dataset.forecast.forecasts.filter((f) => f.risk_level === 'critical')
+      .length,
+    high: dataset.forecast.forecasts.filter((f) => f.risk_level === 'high').length,
+    medium: dataset.forecast.forecasts.filter((f) => f.risk_level === 'medium').length,
+    low: dataset.forecast.forecasts.filter((f) => f.risk_level === 'low').length,
+  };
+
+  // Sync facility total stock and critical alert counts
+  for (const fac of dataset.facilities.facilities) {
+    if (
+      fac.facility_id !== proposal.from_facility &&
+      fac.facility_id !== proposal.to_facility
+    ) {
+      continue;
+    }
+    fac.total_stock_units = dataset.inventory.items
+      .filter((item) => item.facility_id === fac.facility_id)
+      .reduce((sum, item) => sum + item.total_quantity, 0);
+    fac.critical_alerts = dataset.forecast.forecasts.filter(
+      (fc) => fc.facility_id === fac.facility_id && fc.risk_level === 'critical'
+    ).length;
+  }
+
+  // Update donor batch expiry projections after transferring units out
+  const expIdx = dataset.expiry.batches.findIndex(
+    (b) =>
+      b.facility_id === proposal.from_facility &&
+      b.medicine_id === proposal.medicine &&
+      b.batch_id === proposal.batch_id
+  );
+  if (expIdx >= 0) {
+    const expBatch = dataset.expiry.batches[expIdx];
+    const remainingQty = Math.max(0, expBatch.quantity - proposal.quantity);
+    if (remainingQty === 0) {
+      dataset.expiry.batches.splice(expIdx, 1);
+    } else {
+      const unitCost =
+        expBatch.units_likely_to_expire > 0
+          ? expBatch.estimated_wastage_value_usd / expBatch.units_likely_to_expire
+          : 0;
+      expBatch.quantity = remainingQty;
+      expBatch.units_likely_to_expire = Math.max(
+        0,
+        remainingQty - expBatch.projected_usage_before_expiry
+      );
+      expBatch.estimated_wastage_value_usd = Number(
+        (expBatch.units_likely_to_expire * unitCost).toFixed(2)
+      );
+    }
+    dataset.expiry.summary = {
+      at_risk_batches: dataset.expiry.batches.length,
+      total_units_likely_to_expire: dataset.expiry.batches.reduce(
+        (sum, b) => sum + b.units_likely_to_expire,
+        0
+      ),
+      estimated_wastage_value_usd: Number(
+        dataset.expiry.batches
+          .reduce((sum, b) => sum + b.estimated_wastage_value_usd, 0)
+          .toFixed(2)
+      ),
+    };
+  }
 }
 
 export function mockDecideRedistribution(

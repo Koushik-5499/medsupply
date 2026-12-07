@@ -12,17 +12,19 @@ Healthcare facilities often experience simultaneous shortages at one facility an
 
 ## Approach and Logic
 
-_To be detailed as analytical models, redistribution heuristics, procurement planning, and Gemini-backed decision intelligence are implemented across upcoming phases._
+MedSupply combines deterministic operational analytics on a FastAPI backend with schema-constrained Gemini AI explanations so clinics and regional hubs move from reactive firefighting to proactive supply coordination:
 
-- **Predictive Stockout Intelligence:** Forecast days-of-cover from historical consumption and current stock levels.
-- **Medicine Expiry Intelligence:** Flag batches nearing expiry before expected consumption.
-- **Smart Resource Redistribution:** Match surplus stock with predicted shortages under expiry and transportation constraints.
-- **Intelligent Procurement Planning:** Calculate reorder recommendations using demand trends, available stock, and supplier lead times.
-- **AI Decision Intelligence:** Provide clear, human-readable explanations for every alert and recommended action via backend Gemini integration.
+- **Predictive Stockout Intelligence (`backend/app/services/forecasting.py`):** Computes exponentially weighted moving average (EWMA) consumption velocity over up to the trailing 30 days with an automatic weekday adjustment multiplier when multi-week day-of-week variance is significant, derives `days_to_stockout`, `predicted_stockout_date`, trend direction (`increasing` / `stable` / `decreasing`), variance-weighted confidence, and configurable urgency bands (`critical <= 4d`, `high <= 7d`, `medium <= 14d`, `low > 14d`).
+- **Medicine Expiry Intelligence (`backend/app/services/expiry.py`):** Simulates First-Expired-First-Out (FEFO) local burn across batches to calculate `units_likely_to_expire` within the lookahead horizon (default 30 days) and suggests wastage-minimizing actions (`Transfer`, `Prioritise use`, `Discount`, or `Return`).
+- **Smart Resource Redistribution (`backend/app/services/redistribution.py`):** Matches urgent recipient shortages against donors holding surplus above safety stock (`21` days) plus near-expiry batches, prioritizing expiry rescue and transit speed while recording five auditable constraints per proposal (donor safety stock retention, arrival before stockout, vehicle capacity, remaining shelf life upon arrival, and cold-chain compatibility).
+- **Intelligent Procurement Planning (`backend/app/services/procurement.py`):** Computes reorder points (`lead_time_days + 10` safety days), rounds order quantities up to supplier pack sizes (`10` units), defers unnecessary orders when pending incoming transfers cover the gap (`skipped_recommendations`), and schedules `order_by_date` across `immediate`, `soon`, and `planned` bands.
+- **AI Decision Intelligence (`backend/app/services/ai_explainer.py`):** Calls Google Gemini (`gemini-2.5-flash` with fallback model and an 8-second timeout) exclusively from the backend using validated ID enums and precomputed engine numbers only—never unvalidated free-text prompts—validates output against strict Pydantic schemas (blocking hallucinated IDs), and falls back deterministically to `source = "rules"` when unconfigured, timed out, or invalid.
 
 ## How It Works
 
-_To be documented once the backend API, simulated data pipeline, and frontend dashboard are built._
+1. **Scenario Loading or CSV Upload:** On startup, `InMemorySupplyRepository` loads simulated CSV datasets (`sample_data/challenge/` and `sample_data/extended/`). Operators can also upload a validated CSV file via `POST /api/upload/inventory` to inspect a temporary `uploaded` scenario without modifying seeded datasets.
+2. **Thread-Safe Analytical Pipeline:** Requests read locked snapshots of facility inventory batches and consumption histories, evaluate forecasting, expiry, redistribution, and procurement engines, and serve structured JSON responses aligned with [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
+3. **Interactive Approval Loop:** Authorized `pharmacist` users review transfer proposals, inspect per-proposal constraint checks, confirm approvals or rejections in an accessible dialog (`ConfirmDialog`), immediately update simulated batch balances and downstream forecasts/expiry/procurement, and inspect live AI or rules-based rationales on `/insights`.
 
 ## Architecture
 
@@ -87,5 +89,10 @@ MedSupply implements defence-in-depth protections across the FastAPI backend:
 
 ## Accessibility
 
-- Planned UI adheres to semantic HTML, keyboard navigation, clear focus states, sufficient color contrast, and screen-reader-friendly status and explanation disclosures.
+The React UI implements semantic HTML landmarks, keyboard operability, and WCAG AA contrast across both Dark and Light themes:
+
+- **Landmarks, Route Titles & Focus Management:** Every view renders a skip link (`#main-content`), `<header>`, `<aside>` navigation landmark, `<main tabIndex={-1}>`, dynamically updated `document.title`, polite route-change announcements, and sticky-topbar scroll offsets (`scroll-margin-top`).
+- **Full Keyboard Navigation & Focus Containment:** Mobile navigation drawer traps `Tab`/`Shift+Tab` and closes on `Escape`; `ConfirmDialog` traps focus and restores trigger focus; Predictions/Expiry `tablist` supports `ArrowLeft`/`ArrowRight`/`Home`/`End` switching; interactive facility maps pair markers with accessible popups and focusable summary controls.
+- **Contrast, Non-Color Indicators & Reduced Motion:** `RiskBadge` and matrix/map statuses combine icons, text labels, and high-contrast theme tokens (`tokens.css` & dark/light Leaflet popup styling), interactive targets maintain accessible hit sizes, charts offer toggleable HTML data tables, and `@media (prefers-reduced-motion: reduce)` disables non-essential motion.
+- **Automated Auditing:** Every page suite runs `jest-axe` accessibility checks under Vitest (`npm test`).
 

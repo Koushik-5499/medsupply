@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 
 from app.api.dependencies import get_app_settings, get_repository
@@ -43,7 +45,7 @@ async def get_inventory(
 async def post_upload_inventory(
     request: Request,
     file: UploadFile = File(...),
-    scenario_name: ScenarioId = Form(default="uploaded"),
+    scenario_name: Literal["uploaded"] = Form(default="uploaded"),
     repo: InMemorySupplyRepository = Depends(get_repository),
     settings: Settings = Depends(get_app_settings),
 ) -> UploadInventoryResponse:

@@ -45,6 +45,17 @@ textarea {
   outline-offset: 2px;
 }
 
+[id],
+a,
+button,
+input,
+select,
+textarea,
+summary,
+[tabindex] {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-4));
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

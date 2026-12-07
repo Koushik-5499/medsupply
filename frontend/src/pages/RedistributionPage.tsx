@@ -25,9 +25,9 @@ import type {
 
 interface RedistributionBundle {
   redistribution: RedistributionResponse;
-  facilities: FacilitiesResponse;
-  inventory: InventoryResponse;
-  forecast: ForecastResponse;
+  facilities: FacilitiesResponse | null;
+  inventory: InventoryResponse | null;
+  forecast: ForecastResponse | null;
 }
 
 export function RedistributionPage() {
@@ -45,8 +45,22 @@ export function RedistributionPage() {
 
   const { data, isLoading, error, retry } = useApiQuery<RedistributionBundle>(
     async (signal) => {
-      const [redistribution, facilities, inventory, forecast] = await Promise.all([
-        apiClient.getRedistribution({ scenario }, { signal }),
+      const redistribution = await apiClient.getRedistribution(
+        { scenario },
+        { signal }
+      );
+      const needsFallbackConstraints = redistribution.proposals.some(
+        (p) => !p.constraint_checks || p.constraint_checks.length === 0
+      );
+      if (!needsFallbackConstraints) {
+        return {
+          redistribution,
+          facilities: null,
+          inventory: null,
+          forecast: null,
+        };
+      }
+      const [facilities, inventory, forecast] = await Promise.all([
         apiClient.getFacilities(scenario, { signal }),
         apiClient.getInventory({ scenario }, { signal }),
         apiClient.getForecast({ scenario }, { signal }),
@@ -220,9 +234,9 @@ export function RedistributionPage() {
                   ? proposal.constraint_checks
                   : evaluateProposalConstraints(
                       proposal,
-                      data.facilities.facilities,
-                      data.inventory.items,
-                      data.forecast.forecasts
+                      data.facilities?.facilities ?? [],
+                      data.inventory?.items ?? [],
+                      data.forecast?.forecasts ?? []
                     )
               }
               onRequestDecision={(prop, decision) =>

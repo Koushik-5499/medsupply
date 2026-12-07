@@ -199,8 +199,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 2px 4px;
-  margin: -2px -4px;
+  min-height: 32px;
+  min-width: 24px;
+  padding: 4px 6px;
+  margin: -4px -6px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;

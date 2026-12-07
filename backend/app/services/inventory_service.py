@@ -20,26 +20,31 @@ def list_facilities(
 ) -> FacilitiesResponse:
     """Return facility metadata, stock totals, critical alert counts, and distances."""
     store = repo.get_store(scenario)
+    with store.lock:
+        stock_by_facility: dict[str, int] = defaultdict(int)
+        for batch in store.batches:
+            stock_by_facility[batch.facility_id] += batch.quantity
 
-    stock_by_facility: dict[str, int] = defaultdict(int)
-    for batch in store.batches:
-        stock_by_facility[batch.facility_id] += batch.quantity
+        forecasts = build_forecasts_for_store(store, thresholds=thresholds)
+        critical_by_facility: dict[str, int] = defaultdict(int)
+        for fc in forecasts.forecasts:
+            if fc.risk_level == "critical":
+                critical_by_facility[fc.facility_id] += 1
 
-    forecasts = build_forecasts_for_store(store, thresholds=thresholds)
-    critical_by_facility: dict[str, int] = defaultdict(int)
-    for fc in forecasts.forecasts:
-        if fc.risk_level == "critical":
-            critical_by_facility[fc.facility_id] += 1
+        facilities_list = list(store.facilities)
+        distances_map = store.distances
+        scenario_id = store.scenario
+        as_of_date = store.as_of_date
 
     facilities: list[Facility] = []
-    for fac in store.facilities:
+    for fac in facilities_list:
         distances_km = {
-            other.facility_id: store.distances.get((fac.facility_id, other.facility_id), (0.0, 0.0))[0]
-            for other in store.facilities
+            other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[0]
+            for other in facilities_list
         }
         transit_hours = {
-            other.facility_id: store.distances.get((fac.facility_id, other.facility_id), (0.0, 0.0))[1]
-            for other in store.facilities
+            other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[1]
+            for other in facilities_list
         }
         facilities.append(
             Facility(
@@ -59,8 +64,8 @@ def list_facilities(
         )
 
     return FacilitiesResponse(
-        scenario=store.scenario,
-        as_of_date=store.as_of_date.isoformat(),
+        scenario=scenario_id,
+        as_of_date=as_of_date.isoformat(),
         count=len(facilities),
         facilities=facilities,
     )
@@ -74,28 +79,32 @@ def list_inventory(
 ) -> InventoryResponse:
     """Return inventory grouped by (facility, medicine) with FEFO-sorted batches."""
     store = repo.get_store(scenario)
-    fac_map = {fac.facility_id: fac for fac in store.facilities}
+    with store.lock:
+        fac_map = {fac.facility_id: fac for fac in store.facilities}
+        medicines_map = store.medicines
+        as_of_date = store.as_of_date
+        scenario_id = store.scenario
 
-    grouped: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
-    for batch in store.batches:
-        if facility_id and batch.facility_id != facility_id:
-            continue
-        if medicine_id and batch.medicine_id != medicine_id:
-            continue
-        grouped[(batch.facility_id, batch.medicine_id)].append(batch)
+        grouped: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
+        for batch in store.batches:
+            if facility_id and batch.facility_id != facility_id:
+                continue
+            if medicine_id and batch.medicine_id != medicine_id:
+                continue
+            grouped[(batch.facility_id, batch.medicine_id)].append(batch)
 
     items: list[InventoryItem] = []
     for (fac_id, med_id) in sorted(grouped.keys()):
         raw_batches = sorted(grouped[(fac_id, med_id)], key=lambda b: b.expiry_date)
         fac = fac_map.get(fac_id)
-        med = store.medicines.get(med_id)
+        med = medicines_map.get(med_id)
 
         batch_models = [
             InventoryBatch(
                 batch_id=b.batch_id,
                 quantity=b.quantity,
                 expiry_date=b.expiry_date.isoformat(),
-                days_to_expiry=(b.expiry_date - store.as_of_date).days,
+                days_to_expiry=(b.expiry_date - as_of_date).days,
                 received_date=b.received_date.isoformat(),
             )
             for b in raw_batches
@@ -120,8 +129,8 @@ def list_inventory(
         )
 
     return InventoryResponse(
-        scenario=store.scenario,
-        as_of_date=store.as_of_date.isoformat(),
+        scenario=scenario_id,
+        as_of_date=as_of_date.isoformat(),
         count=len(items),
         items=items,
     )

@@ -98,7 +98,22 @@ describe('AppShell foundation', () => {
     fireEvent.click(openMenuBtn);
     expect(openMenuBtn).toHaveAttribute('aria-expanded', 'true');
 
+    const closeBtn = screen.getByRole('button', { name: 'Close navigation menu' });
+    expect(closeBtn).toHaveFocus();
+
+    const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
+    const focusables = within(sidebar).getAllByRole('link');
+    const lastLink = focusables[focusables.length - 1];
+    lastLink.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    const firstFocusable = sidebar.querySelector('a[href], button:not([disabled])');
+    expect(firstFocusable).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(lastLink).toHaveFocus();
+
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(openMenuBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(openMenuBtn).toHaveFocus();
   });
 });
