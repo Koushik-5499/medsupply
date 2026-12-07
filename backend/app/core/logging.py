@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
 import json
 import logging
 import re
-from typing import Iterable
+from collections.abc import Iterable
+from datetime import UTC, datetime
 
 _AUTH_TOKEN_PATTERN = re.compile(
     r"(?i)\b(bearer\s+|x-api-key[=:]\s*|x-api-secret[=:]\s*)([^\s,;\"']+)"
@@ -32,7 +32,7 @@ class _StructuredJsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload = {
-            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),

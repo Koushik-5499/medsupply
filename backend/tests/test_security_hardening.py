@@ -1,9 +1,9 @@
 import logging
 
+import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
-import pytest
 
 from app.core.config import Settings
 from app.main import create_app
@@ -225,7 +225,7 @@ def test_csv_upload_extension_content_type_size_rows_and_formula_injection() -> 
             payload = (
                 "facility_id,medicine_id,batch_id,quantity,expiry_date\n"
                 f"{prefix},MED-X,BAT-1,10,2027-06-01\n"
-            ).encode("utf-8")
+            ).encode()
             inj = client.post(
                 "/api/upload/inventory",
                 files={"file": ("inj.csv", payload, "text/csv")},
@@ -246,19 +246,21 @@ def test_unhandled_exceptions_return_generic_error_without_stack_trace(
 
     app.include_router(probe_router, prefix="/api")
 
-    with caplog.at_level(logging.INFO, logger="medsupply"):
-        with TestClient(app, raise_server_exceptions=False) as client:
-            res = client.get("/api/boom")
-            assert res.status_code == 500
-            body = res.json()
-            assert body == {
-                "error": {
-                    "code": "INTERNAL_ERROR",
-                    "message": "An unexpected internal server error occurred.",
-                }
+    with (
+        caplog.at_level(logging.INFO, logger="medsupply"),
+        TestClient(app, raise_server_exceptions=False) as client,
+    ):
+        res = client.get("/api/boom")
+        assert res.status_code == 500
+        body = res.json()
+        assert body == {
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "An unexpected internal server error occurred.",
             }
-            assert "Traceback" not in res.text
-            assert "sensitive internal connection string" not in res.text
+        }
+        assert "Traceback" not in res.text
+        assert "sensitive internal connection string" not in res.text
 
     assert "Traceback" not in caplog.text
     assert "sensitive internal connection string" not in caplog.text

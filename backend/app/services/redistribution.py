@@ -1,7 +1,7 @@
+import math
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
-import math
+from datetime import UTC, datetime
 
 from fastapi import status
 
@@ -606,8 +606,8 @@ def apply_redistribution_decision(
             details={"current_status": proposal.status},
         )
 
-    ts = decided_at or datetime.now(timezone.utc)
-    decided_iso = ts.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    ts = decided_at or datetime.now(UTC)
+    decided_iso = ts.astimezone(UTC).isoformat().replace("+00:00", "Z")
     actor = (decision_request.decided_by or "").strip() or "supply-coordinator"
 
     if decision_request.decision == "approve":
@@ -645,3 +645,4 @@ def apply_redistribution_decision(
         inventory_updated=inventory_updated,
         proposal=proposal,
     )
+

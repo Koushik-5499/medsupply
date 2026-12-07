@@ -223,3 +223,50 @@ def test_challenge_and_extended_procurement_api(client: TestClient) -> None:
         r["urgency"] == "immediate" and r["urgent"] is True
         for r in immediate_only.json()["recommendations"]
     )
+
+
+def test_procurement_never_negative_and_custom_pack_size_and_zero_demand() -> None:
+    # Over-stocked or incoming transfers exceeding target cover never produce negative order quantities
+    over_incoming = RedistributionProposal(
+        id="REDIST-901",
+        from_facility="FAC-DON",
+        from_facility_name="Donor Hub",
+        to_facility="FAC-1",
+        to_facility_name="Central Clinic",
+        medicine="MED-1",
+        medicine_name="Essential Antibiotic",
+        batch_id="BAT-D9",
+        quantity=120,
+        distance_km=10.0,
+        transit_hours=0.5,
+        expiry_benefit=0,
+        expiry_benefit_summary="Rebalance",
+        cold_chain_required=False,
+        cold_chain_verified=True,
+        status="pending",
+        priority_score=70.0,
+        reasons=["Surplus transfer"],
+        created_at="2026-12-07T08:00:00Z",
+    )
+    surplus_store = _make_procurement_store(
+        stock=200, daily_use=2, lead_time_days=7, proposals=[over_incoming]
+    )
+    surplus_resp = build_procurement_recommendations(surplus_store)
+    assert surplus_resp.recommendations == []
+    assert surplus_resp.summary.total_recommended_units == 0
+
+    # Custom pack_size=25 rounds raw deficit cleanly without ever emitting negatives
+    pack_store = _make_procurement_store(stock=12, daily_use=2, lead_time_days=5)
+    pack_resp = build_procurement_recommendations(
+        pack_store,
+        config=ProcurementConfig(
+            safety_stock_days=10, review_period_days=14, pack_size=25
+        ),
+    )
+    # target = 2*(5+14) = 38, raw = 38 - 12 = 26 -> rounded up to pack_size 25 = 50
+    assert len(pack_resp.recommendations) == 1
+    assert pack_resp.recommendations[0].recommended_quantity == 50
+
+    # Zero daily use yields no spurious order
+    zero_use_store = _make_procurement_store(stock=0, daily_use=0, lead_time_days=7)
+    assert build_procurement_recommendations(zero_use_store).recommendations == []

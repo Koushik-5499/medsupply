@@ -6,8 +6,8 @@ from pydantic import BaseModel
 from app.models.common import (
     ConsumptionTrend,
     ExplainContextType,
-    ProposalStatus,
     ProcurementUrgency,
+    ProposalStatus,
     RiskLevel,
     ScenarioId,
 )

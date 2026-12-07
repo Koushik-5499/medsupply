@@ -1,6 +1,7 @@
 import hmac
 import re
-from typing import Awaitable, Callable, Literal
+from collections.abc import Awaitable, Callable
+from typing import Literal
 
 from fastapi import Header, Request, Response, status
 from slowapi import Limiter
@@ -41,7 +42,7 @@ def configure_limiter(settings: Settings) -> Limiter:
     _RATE_LIMITS["explain"] = settings.explain_rate_limit
     _RATE_LIMITS["upload"] = settings.upload_rate_limit
     limiter.reset()
-    limiter._default_limits = [  # noqa: SLF001 - refresh configured default limit cleanly per app
+    limiter._default_limits = [
         LimitGroup(
             settings.rate_limit,
             get_remote_address,

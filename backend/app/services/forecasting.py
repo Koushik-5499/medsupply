@@ -1,8 +1,8 @@
+import math
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-import math
-from typing import Sequence
 
 from app.data.records import ConsumptionRecord, ScenarioStore
 from app.models.analytics import ConsumptionPoint, ForecastItem, ForecastResponse
@@ -273,3 +273,4 @@ def build_forecasts_for_store(
         summary=summary,
         forecasts=forecasts,
     )
+

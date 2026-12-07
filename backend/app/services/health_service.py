@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.core.config import Settings
 from app.data.repository import InMemorySupplyRepository
@@ -23,5 +23,6 @@ def build_health_response(
             model=settings.gemini_model if settings.has_gemini_key else None,
             fallback_mode="rules",
         ),
-        timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        timestamp=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
+

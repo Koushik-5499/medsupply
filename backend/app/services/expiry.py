@@ -1,6 +1,6 @@
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date
-from typing import Sequence
 
 from app.data.records import BatchRecord, ScenarioStore
 from app.models.analytics import ExpiryResponse, ExpiryRiskBatch, ExpirySummary, ForecastItem
@@ -230,3 +230,4 @@ def build_expiry_for_store(
         ),
         batches=at_risk_batches,
     )
+

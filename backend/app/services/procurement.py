@@ -1,7 +1,7 @@
+import math
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import timedelta
-import math
 
 from app.data.records import ScenarioStore
 from app.models.analytics import (
@@ -240,3 +240,4 @@ def build_procurement_recommendations(
         recommendations=recommendations,
         skipped_recommendations=skipped_recommendations,
     )
+

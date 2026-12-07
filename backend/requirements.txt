@@ -6,4 +6,7 @@ slowapi==0.1.10
 python-multipart==0.0.34
 google-genai==3.7.0
 pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
 httpx==0.29.0
+

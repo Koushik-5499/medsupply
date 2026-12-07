@@ -182,3 +182,24 @@ def test_api_forecast_extended_scenario(client: TestClient) -> None:
     data = res.json()
     assert len(data["forecasts"]) == 58
     assert data["summary"]["critical"] >= 1
+
+
+def test_consumption_spike_is_smoothed_by_ewma() -> None:
+    as_of = date(2026, 12, 7)
+    # 27 days steady 2/day followed by a sharp 3-day spike at 20/day
+    history = _make_history(([2] * 27) + ([20] * 3), as_of)
+    spike_forecast = forecast_pair(
+        facility_id="FAC-S",
+        facility_name="Spike Clinic",
+        medicine_id="MED-S",
+        medicine_name="Med Spike",
+        current_stock=30,
+        history=history,
+        as_of_date=as_of,
+    )
+    # EWMA rises above baseline (2.0) while smoothing out the 20/day outlier peak
+    assert 2.5 < spike_forecast.avg_daily_consumption < 15.0
+    assert spike_forecast.consumption_trend == "increasing"
+    assert spike_forecast.days_to_stockout is not None
+    assert spike_forecast.days_to_stockout > 1.5
+

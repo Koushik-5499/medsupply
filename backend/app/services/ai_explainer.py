@@ -1,7 +1,4 @@
 import asyncio
-from collections import OrderedDict
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import hashlib
 import json
 import logging
@@ -9,6 +6,9 @@ import math
 import re
 import threading
 import time
+from collections import OrderedDict
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import status
@@ -31,6 +31,7 @@ from app.services.expiry import build_expiry_for_store
 from app.services.forecasting import RiskThresholds, build_forecasts_for_store
 from app.services.procurement import build_procurement_recommendations
 from app.services.prompts import (
+    SYSTEM_INSTRUCTION,
     AnalysisFocus,
     GroundedExpiryFact,
     GroundedFacilityFact,
@@ -39,7 +40,6 @@ from app.services.prompts import (
     GroundedProposalFact,
     GroundedSkippedProcurementFact,
     GroundedSupplyFacts,
-    SYSTEM_INSTRUCTION,
     build_explain_user_prompt,
     classify_analysis_focus,
 )
@@ -303,9 +303,7 @@ def _collect_grounded_facts(
     for p in proposals:
         if focus_entity and p.id == focus_entity:
             pass
-        elif focus_med and p.medicine != focus_med:
-            continue
-        elif focus_fac and p.from_facility != focus_fac and p.to_facility != focus_fac:
+        elif (focus_med and p.medicine != focus_med) or (focus_fac and p.from_facility != focus_fac and p.to_facility != focus_fac):
             continue
         safety_check = next(
             (c.detail for c in p.constraint_checks if c.id == "donor_safety_stock"),
@@ -413,7 +411,7 @@ def build_rule_based_explanation(
     """
     ts_iso = (
         generated_at
-        or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        or datetime.now(UTC).isoformat().replace("+00:00", "Z")
     )
 
     # Identify primary target forecast (requested focus facility/medicine, or most urgent).
@@ -938,7 +936,7 @@ async def generate_explanation(
         )
         return cached
 
-    generated_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    generated_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     known_fac_ids = {f.facility_id for f in store.facilities}
 
     if not settings.has_gemini_key:
@@ -1005,7 +1003,7 @@ async def generate_explanation(
                 facts.focus_medicine_id,
             )
             return result
-        except (asyncio.TimeoutError, TimeoutError):
+        except TimeoutError:
             logger.warning(
                 "Gemini call exceeded %.1fs timeout (model=%s, context=%s); falling back to rules",
                 settings.ai_timeout_seconds,

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from fastapi.testclient import TestClient
 
@@ -202,7 +202,7 @@ def test_apply_decision_updates_batches_and_audit_log() -> None:
     store.proposals = proposals
     prop = proposals[0]
 
-    ts = datetime(2026, 12, 7, 15, 30, tzinfo=timezone.utc)
+    ts = datetime(2026, 12, 7, 15, 30, tzinfo=UTC)
     resp = apply_redistribution_decision(
         store,
         prop.id,
@@ -310,4 +310,184 @@ def test_extended_redistribution_respects_cold_chain_constraint(
         assert all(c["passed"] for c in p["constraint_checks"])
         if p["cold_chain_required"]:
             assert p["cold_chain_verified"] is True
+
+
+def test_each_constraint_violation_blocks_individually() -> None:
+    baseline = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert len(generate_redistribution_proposals(baseline)) == 1
+
+    # 1. Violate donor safety stock only (daily 2 * 21 = 42 safety stock -> stock 42 has 0 surplus)
+    no_safety = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=42,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert generate_redistribution_proposals(no_safety) == []
+
+    # 2. Violate cold-chain donor capability only
+    donor_no_cold = _make_store(
+        donor_cold_chain=False,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert generate_redistribution_proposals(donor_no_cold) == []
+
+    # 3. Violate transit time >= recipient days_to_stockout (4 / 2.0 = 2.0d -> 48h == 2.0d)
+    slow_transit = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=48.0,
+    )
+    assert generate_redistribution_proposals(slow_transit) == []
+
+    # 4. Violate minimum remaining shelf life on arrival (< 7 days)
+    short_shelf_life = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2026, 12, 13),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert generate_redistribution_proposals(short_shelf_life) == []
+
+
+def test_redistribution_reject_flow_keeps_stock_unchanged(
+    client: TestClient,
+) -> None:
+    prop = client.get("/api/redistribution?scenario=challenge").json()["proposals"][0]
+    inv_before = client.get(
+        f"/api/inventory?scenario=challenge&facility_id={prop['to_facility']}&medicine_id={prop['medicine']}"
+    ).json()["items"][0]["total_quantity"]
+
+    rej = client.post(
+        f"/api/redistribution/{prop['id']}/decision?scenario=challenge",
+        headers={"X-Role": "pharmacist"},
+        json={"decision": "reject", "decided_by": "chief.pharm", "note": "Vehicle unavailable"},
+    )
+    assert rej.status_code == 200
+    body = rej.json()
+    assert body["status"] == "rejected"
+    assert body["inventory_updated"] is False
+
+    inv_after = client.get(
+        f"/api/inventory?scenario=challenge&facility_id={prop['to_facility']}&medicine_id={prop['medicine']}"
+    ).json()["items"][0]["total_quantity"]
+    assert inv_after == inv_before
+
+    audit = client.get("/api/redistribution?scenario=challenge").json()["audit_log"]
+    assert len(audit) == 1
+    assert audit[0]["decision"] == "reject"
+    assert audit[0]["decided_by"] == "chief.pharm"
+
+
+def test_each_constraint_violation_blocks_individually() -> None:
+    baseline = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert len(generate_redistribution_proposals(baseline)) == 1
+
+    # 1. Violate donor safety stock only (daily 2 * 21 = 42 safety stock -> stock 42 has 0 surplus)
+    no_safety = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=42,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert generate_redistribution_proposals(no_safety) == []
+
+    # 2. Violate cold-chain donor capability only
+    donor_no_cold = _make_store(
+        donor_cold_chain=False,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert generate_redistribution_proposals(donor_no_cold) == []
+
+    # 3. Violate transit time >= recipient days_to_stockout (4 / 2.0 = 2.0d -> 48h == 2.0d)
+    slow_transit = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2027, 6, 1),
+        recipient_stock=4,
+        transit_hours=48.0,
+    )
+    assert generate_redistribution_proposals(slow_transit) == []
+
+    # 4. Violate minimum remaining shelf life on arrival (< 7 days)
+    short_shelf_life = _make_store(
+        donor_cold_chain=True,
+        recipient_cold_chain=True,
+        cold_chain_required=True,
+        donor_stock=120,
+        donor_expiry=date(2026, 12, 13),
+        recipient_stock=4,
+        transit_hours=2.0,
+    )
+    assert generate_redistribution_proposals(short_shelf_life) == []
+
+
+def test_redistribution_reject_flow_keeps_stock_unchanged(
+    client: TestClient,
+) -> None:
+    prop = client.get("/api/redistribution?scenario=challenge").json()["proposals"][0]
+    inv_before = client.get(
+        f"/api/inventory?scenario=challenge&facility_id={prop['to_facility']}&medicine_id={prop['medicine']}"
+    ).json()["items"][0]["total_quantity"]
+
+    rej = client.post(
+        f"/api/redistribution/{prop['id']}/decision?scenario=challenge",
+        headers={"X-Role": "pharmacist"},
+        json={"decision": "reject", "decided_by": "chief.pharm", "note": "Vehicle unavailable"},
+    )
+    assert rej.status_code == 200
+    body = rej.json()
+    assert body["status"] == "rejected"
+    assert body["inventory_updated"] is False
+
+    inv_after = client.get(
+        f"/api/inventory?scenario=challenge&facility_id={prop['to_facility']}&medicine_id={prop['medicine']}"
+    ).json()["items"][0]["total_quantity"]
+    assert inv_after == inv_before
+
+    audit = client.get("/api/redistribution?scenario=challenge").json()["audit_log"]
+    assert len(audit) == 1
+    assert audit[0]["decision"] == "reject"
+    assert audit[0]["decided_by"] == "chief.pharm"
 

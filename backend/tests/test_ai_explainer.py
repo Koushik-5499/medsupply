@@ -1,10 +1,10 @@
 import logging
-from pathlib import Path
 import time
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-import pytest
 
 from app.core.config import Settings
 from app.core.logging import configure_logging
@@ -20,7 +20,6 @@ from app.services.ai_explainer import (
     clear_explain_cache,
 )
 from app.services.prompts import build_explain_user_prompt
-
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "sample_data"
 
@@ -251,19 +250,18 @@ def test_hallucinated_facility_and_timeout_fallback_to_rules_without_logging_sec
     )
     app = create_app(settings)
 
-    with caplog.at_level(logging.INFO, logger="medsupply"):
-        with TestClient(app) as test_client:
-            res = test_client.post(
-                "/api/explain",
-                json={
-                    "scenario": "challenge",
-                    "context_type": "forecast",
-                    "facility_id": "FAC-A",
-                    "medicine_id": "MED-X",
-                },
-            )
-            assert res.status_code == 200
-            assert res.json()["source"] == "rules"
+    with caplog.at_level(logging.INFO, logger="medsupply"), TestClient(app) as test_client:
+        res = test_client.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "forecast",
+                "facility_id": "FAC-A",
+                "medicine_id": "MED-X",
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["source"] == "rules"
 
     clear_explain_cache()
 
@@ -272,19 +270,240 @@ def test_hallucinated_facility_and_timeout_fallback_to_rules_without_logging_sec
         raise RuntimeError("Should time out before returning")
 
     monkeypatch.setattr(ai_explainer, "_invoke_gemini_sync", slow_call)
-    with caplog.at_level(logging.INFO, logger="medsupply"):
-        with TestClient(app) as test_client:
-            res_timeout = test_client.post(
-                "/api/explain",
-                json={
-                    "scenario": "challenge",
-                    "context_type": "forecast",
-                    "facility_id": "FAC-A",
-                    "medicine_id": "MED-X",
-                },
-            )
-            assert res_timeout.status_code == 200
-            assert res_timeout.json()["source"] == "rules"
+    with caplog.at_level(logging.INFO, logger="medsupply"), TestClient(app) as test_client:
+        res_timeout = test_client.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "forecast",
+                "facility_id": "FAC-A",
+                "medicine_id": "MED-X",
+            },
+        )
+        assert res_timeout.status_code == 200
+        assert res_timeout.json()["source"] == "rules"
 
     assert secret_token not in caplog.text
     assert "<facts>" not in caplog.text
+
+
+def test_gemini_error_deprecation_and_other_rule_contexts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. SDK error or invalid JSON falls back deterministically to rules
+    def broken_call(**_kwargs: object) -> _GeminiExplainPayload:
+        raise ValueError("Malformed JSON returned by model")
+
+    monkeypatch.setattr(ai_explainer, "_invoke_gemini_sync", broken_call)
+    err_app = create_app(
+        Settings(_env_file=None, gemini_api_key=SecretStr("synthetic-key"))
+    )
+    with TestClient(err_app) as c:
+        res = c.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "expiry",
+                "batch_id": "BAT-BX-01",
+                "question": "Check batch wastage risk",
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["source"] == "rules"
+        assert "BAT-BX-01" in res.json()["why_it_happens"]
+
+    clear_explain_cache()
+
+    # 2. Primary 404 deprecation switches once to gemini_fallback_model -> source='ai'
+    attempted_models: list[str] = []
+
+    def deprecation_then_ok(
+        *, api_key: str, model_name: str, user_prompt: str, server_timeout_ms: int
+    ) -> _GeminiExplainPayload:
+        attempted_models.append(model_name)
+        if model_name == "gemini-2.5-flash":
+            raise RuntimeError(
+                "404 NOT_FOUND: models/gemini-2.5-flash is no longer available to new users."
+            )
+        return _GeminiExplainPayload(
+            summary="Facility A critical stockout on Medicine X handled via REDIST-001.",
+            why_it_happens="Final clinical decisions belong to authorised personnel.",
+            affected_facilities=[
+                _GeminiAffectedFacility(
+                    facility_id="FAC-A",
+                    facility_name="Facility A — Primary Health Clinic",
+                    role="shortage_recipient",
+                    impact="3.9 days cover remains.",
+                )
+            ],
+            recommended_actions=[
+                _GeminiRecommendedAction(
+                    action_type="redistribution",
+                    priority="immediate",
+                    title="Approve REDIST-001",
+                    detail="Transfer 19 units from FAC-B.",
+                    reference_id="REDIST-001",
+                )
+            ],
+            confidence=0.9,
+            factors=[
+                _GeminiFactor(
+                    name="Stockout Horizon",
+                    label="Stockout Horizon",
+                    value="3.9 days",
+                    impact="negative",
+                    direction="down",
+                    weight=0.7,
+                )
+            ],
+        )
+
+    monkeypatch.setattr(ai_explainer, "_invoke_gemini_sync", deprecation_then_ok)
+    with TestClient(err_app) as c:
+        dep_res = c.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "forecast",
+                "facility_id": "FAC-A",
+                "medicine_id": "MED-X",
+            },
+        )
+        assert dep_res.status_code == 200
+        assert dep_res.json()["source"] == "ai"
+        assert attempted_models == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+
+    # 3. Network and procurement contexts via extended rules fallback
+    with TestClient(create_app(Settings(_env_file=None))) as rules_client:
+        proc_exp = rules_client.post(
+            "/api/explain",
+            json={
+                "scenario": "extended",
+                "context_type": "procurement",
+                "question": "Which supplier reorder is needed urgently?",
+            },
+        )
+        assert proc_exp.status_code == 200
+        assert proc_exp.json()["source"] == "rules"
+
+        net_exp = rules_client.post(
+            "/api/explain",
+            json={
+                "scenario": "extended",
+                "context_type": "network",
+                "question": "Give network overview",
+            },
+        )
+        assert net_exp.status_code == 200
+        assert net_exp.json()["source"] == "rules"
+
+
+def test_gemini_error_deprecation_and_other_rule_contexts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. SDK error or invalid JSON falls back deterministically to rules
+    def broken_call(**_kwargs: object) -> _GeminiExplainPayload:
+        raise ValueError("Malformed JSON returned by model")
+
+    monkeypatch.setattr(ai_explainer, "_invoke_gemini_sync", broken_call)
+    err_app = create_app(
+        Settings(_env_file=None, gemini_api_key=SecretStr("synthetic-key"))
+    )
+    with TestClient(err_app) as c:
+        res = c.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "expiry",
+                "batch_id": "BAT-BX-01",
+                "question": "Check batch wastage risk",
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["source"] == "rules"
+        assert "BAT-BX-01" in res.json()["why_it_happens"]
+
+    clear_explain_cache()
+
+    # 2. Primary 404 deprecation switches once to gemini_fallback_model -> source='ai'
+    attempted_models: list[str] = []
+
+    def deprecation_then_ok(
+        *, api_key: str, model_name: str, user_prompt: str, server_timeout_ms: int
+    ) -> _GeminiExplainPayload:
+        attempted_models.append(model_name)
+        if model_name == "gemini-2.5-flash":
+            raise RuntimeError(
+                "404 NOT_FOUND: models/gemini-2.5-flash is no longer available to new users."
+            )
+        return _GeminiExplainPayload(
+            summary="Facility A critical stockout on Medicine X handled via REDIST-001.",
+            why_it_happens="Final clinical decisions belong to authorised personnel.",
+            affected_facilities=[
+                _GeminiAffectedFacility(
+                    facility_id="FAC-A",
+                    facility_name="Facility A — Primary Health Clinic",
+                    role="shortage_recipient",
+                    impact="3.9 days cover remains.",
+                )
+            ],
+            recommended_actions=[
+                _GeminiRecommendedAction(
+                    action_type="redistribution",
+                    priority="immediate",
+                    title="Approve REDIST-001",
+                    detail="Transfer 19 units from FAC-B.",
+                    reference_id="REDIST-001",
+                )
+            ],
+            confidence=0.9,
+            factors=[
+                _GeminiFactor(
+                    name="Stockout Horizon",
+                    label="Stockout Horizon",
+                    value="3.9 days",
+                    impact="negative",
+                    direction="down",
+                    weight=0.7,
+                )
+            ],
+        )
+
+    monkeypatch.setattr(ai_explainer, "_invoke_gemini_sync", deprecation_then_ok)
+    with TestClient(err_app) as c:
+        dep_res = c.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "forecast",
+                "facility_id": "FAC-A",
+                "medicine_id": "MED-X",
+            },
+        )
+        assert dep_res.status_code == 200
+        assert dep_res.json()["source"] == "ai"
+        assert attempted_models == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+
+    # 3. Network and procurement contexts via extended rules fallback
+    with TestClient(create_app(Settings(_env_file=None))) as rules_client:
+        proc_exp = rules_client.post(
+            "/api/explain",
+            json={
+                "scenario": "extended",
+                "context_type": "procurement",
+                "question": "Which supplier reorder is needed urgently?",
+            },
+        )
+        assert proc_exp.status_code == 200
+        assert proc_exp.json()["source"] == "rules"
+
+        net_exp = rules_client.post(
+            "/api/explain",
+            json={
+                "scenario": "extended",
+                "context_type": "network",
+                "question": "Give network overview",
+            },
+        )
+        assert net_exp.status_code == 200
+        assert net_exp.json()["source"] == "rules"

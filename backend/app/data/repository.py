@@ -2,7 +2,7 @@ import csv
 import io
 import math
 import re
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
 
@@ -565,5 +565,5 @@ class InMemorySupplyRepository:
             medicines_count=len(unique_med_ids),
             total_units=sum(b.quantity for b in batches),
             warnings=warnings,
-            uploaded_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            uploaded_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )

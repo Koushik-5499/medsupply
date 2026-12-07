@@ -39,11 +39,30 @@ _To be documented once the backend API, simulated data pipeline, and frontend da
 
 ## Setup
 
-_Setup and run instructions will be added as backend and frontend components are implemented in subsequent phases._
+1. **Backend (`backend/`):**
+   ```bash
+   cd backend
+   python3 -m venv .venv
+   .venv/bin/pip install -r requirements.txt
+   cp .env.example .env  # optional; leave secrets out of git
+   .venv/bin/uvicorn app.main:app --reload --port 8000
+   ```
+2. **Frontend (`frontend/`):**
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
 
 ## Testing
 
-_Automated unit, API, and UI verification instructions will be added alongside the test suites._
+Run the full automated verification suite from the repository root with `make`, or per component:
+
+- **All tests (backend + frontend):** `make test`
+- **Coverage reports (enforces `>= 85%` backend coverage):** `make coverage`
+- **Linters & typecheck (`ruff` + `eslint` + `tsc`):** `make lint`
+- **Backend tests directly:** `cd backend && .venv/bin/pytest -v` (configured via `backend/pyproject.toml` with `pytest-cov` and `ruff`)
+- **Frontend tests directly:** `cd frontend && npm test` (Vitest + React Testing Library + `jest-axe`)
 
 ## Security
 

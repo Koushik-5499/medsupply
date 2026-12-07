@@ -52,7 +52,7 @@ class Settings(BaseSettings):
         for origin in origins:
             if origin == "*" or "*" in origin:
                 raise ValueError("Wildcard CORS origins ('*') are not allowed.")
-            if not (origin.startswith("http://") or origin.startswith("https://")):
+            if not origin.startswith(("http://", "https://")):
                 raise ValueError(
                     f"CORS origin '{origin}' must use http:// or https:// scheme."
                 )
