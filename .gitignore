@@ -22,6 +22,7 @@ ENV/
 .mypy_cache/
 .ruff_cache/
 .coverage
+coverage/
 htmlcov/
 *.egg-info/
 .eggs/
@@ -60,3 +61,4 @@ tmp/
 temp/
 *.sqlite
 *.db
+

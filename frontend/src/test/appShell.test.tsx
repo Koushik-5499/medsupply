@@ -60,7 +60,9 @@ describe('AppShell foundation', () => {
     expect(extendedBtn).toHaveAttribute('aria-pressed', 'true');
     expect(challengeBtn).toHaveAttribute('aria-pressed', 'false');
     await waitFor(() => {
-      expect(within(screen.getByRole('main')).getByText('extended')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('main')).getByText('extended')
+      ).toBeInTheDocument();
     });
 
     const themeBtn = screen.getByRole('button', { name: 'Switch to light theme' });
@@ -73,14 +75,23 @@ describe('AppShell foundation', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('supports keyboard navigation across routes and mobile drawer Escape dismissal', async () => {
-    renderAppShell('/');
+  it('supports keyboard navigation, updates document.title, focuses main on route change, and audits Settings page', async () => {
+    const { container } = renderAppShell('/');
+
+    expect(document.title).toMatch(/^Dashboard — MedSupply/);
 
     fireEvent.click(screen.getByRole('link', { name: 'Inventory' }));
     await screen.findByRole('heading', {
       name: 'Inventory Matrix & Batch Explorer',
       level: 1,
     });
+    expect(document.title).toMatch(/^Inventory — MedSupply/);
+    expect(screen.getByRole('main')).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    await screen.findByRole('heading', { name: 'Settings', level: 1 });
+    expect(document.title).toMatch(/^Settings — MedSupply/);
+    expect(await axe(container)).toHaveNoViolations();
 
     const openMenuBtn = screen.getByRole('button', { name: 'Open navigation menu' });
     expect(openMenuBtn).toHaveAttribute('aria-expanded', 'false');

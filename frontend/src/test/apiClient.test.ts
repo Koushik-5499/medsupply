@@ -195,6 +195,126 @@ describe('MedSupplyApiClient (HTTP fetch mode & retries)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('handles non-JSON 500 error responses after exhausting retries', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(
+        async () =>
+          new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' })
+      );
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const httpClient = new MedSupplyApiClient({
+        useMock: false,
+        baseUrl: 'http://localhost:8000',
+        retries: 1,
+        retryDelayMs: 1,
+      });
+
+      await expect(
+        httpClient.getProcurement({ scenario: 'challenge' })
+      ).rejects.toMatchObject({
+        status: 502,
+        code: 'INTERNAL_ERROR',
+        retryable: true,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('handles network timeout errors cleanly', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValue(new DOMException('Request timed out.', 'TimeoutError'));
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const httpClient = new MedSupplyApiClient({
+        useMock: false,
+        baseUrl: 'http://localhost:8000',
+        retries: 0,
+        retryDelayMs: 1,
+      });
+
+      await expect(
+        httpClient.getRedistribution({ scenario: 'challenge' })
+      ).rejects.toMatchObject({
+        status: 408,
+        code: 'NETWORK_ERROR',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('posts JSON explain and multipart FormData upload in HTTP mode', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            summary: 'Live AI summary',
+            why_it_happens: 'Reason',
+            affected_facilities: [],
+            recommended_actions: [],
+            confidence: 0.94,
+            factors: [],
+            source: 'ai',
+            generated_at: '2026-12-07T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            scenario: 'uploaded',
+            filename: 'inv.csv',
+            rows_processed: 1,
+            rows_accepted: 1,
+            rows_rejected: 0,
+            facilities_count: 1,
+            medicines_count: 1,
+            total_units: 10,
+            warnings: [],
+            uploaded_at: '2026-12-07T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const httpClient = new MedSupplyApiClient({
+        useMock: false,
+        baseUrl: 'http://localhost:8000',
+        retries: 0,
+      });
+
+      const exp = await httpClient.explain({
+        scenario: 'challenge',
+        context_type: 'network',
+      });
+      expect(exp.source).toBe('ai');
+
+      const file = new File(
+        [
+          'facility_id,medicine_id,batch_id,quantity,expiry_date\nFAC-A,MED-X,B1,10,2027-01-01',
+        ],
+        'inv.csv',
+        { type: 'text/csv' }
+      );
+      const up = await httpClient.uploadInventory(file);
+      expect(up.rows_accepted).toBe(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('useApiQuery', () => {

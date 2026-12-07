@@ -272,4 +272,3 @@ export function SnowflakeIcon(props: IconProps) {
     </svg>
   );
 }
-

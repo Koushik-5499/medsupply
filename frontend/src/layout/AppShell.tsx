@@ -22,12 +22,21 @@ export function AppShell() {
   const location = useLocation();
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const prevPathRef = useRef<string>(location.pathname);
 
   const currentNav =
     NAV_ITEMS.find((item) => item.path === location.pathname) ?? NAV_ITEMS[0];
 
   useEffect(() => {
-    setMobileMenuOpen(false);
+    document.title = `${currentNav.label} — MedSupply — Predict · Plan · Prevent`;
+  }, [currentNav.label]);
+
+  useEffect(() => {
+    if (prevPathRef.current !== location.pathname) {
+      prevPathRef.current = location.pathname;
+      mainRef.current?.focus({ preventScroll: true });
+    }
   }, [location.pathname]);
 
   useEffect(() => {
@@ -99,6 +108,7 @@ export function AppShell() {
                   <NavLink
                     to={item.path}
                     end={item.path === '/'}
+                    onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
                       `sidebar-link ${isActive ? 'sidebar-link--active' : ''}`
                     }
@@ -113,9 +123,7 @@ export function AppShell() {
         </nav>
 
         <div className="sidebar-footer">
-          <span className="sidebar-policy-pill">
-            Simulated Supply Data Only
-          </span>
+          <span className="sidebar-policy-pill">Simulated Supply Data Only</span>
         </div>
       </aside>
 
@@ -166,9 +174,7 @@ export function AppShell() {
               type="button"
               className="theme-toggle-btn"
               aria-label={
-                theme === 'dark'
-                  ? 'Switch to light theme'
-                  : 'Switch to dark theme'
+                theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
               }
               onClick={toggleTheme}
             >
@@ -180,11 +186,13 @@ export function AppShell() {
           </div>
         </header>
 
-        <main id="main-content" className="main-content" tabIndex={-1}>
+        <div className="sr-only" aria-live="polite">
+          {`${currentNav.label} view active`}
+        </div>
+        <main id="main-content" ref={mainRef} className="main-content" tabIndex={-1}>
           <Outlet />
         </main>
       </div>
     </div>
   );
 }
-

@@ -70,7 +70,8 @@ export function ConsumptionTrendChart({ forecast }: ConsumptionTrendChartProps) 
         <div>
           <h3 className="panel-title">Historical Consumption Trend</h3>
           <p className="panel-description">
-            {history.length}-day dispensing history vs. {forecast.avg_daily_consumption}/day baseline average ({forecast.consumption_trend}).
+            {history.length}-day dispensing history vs. {forecast.avg_daily_consumption}
+            /day baseline average ({forecast.consumption_trend}).
           </p>
         </div>
 
@@ -91,10 +92,7 @@ export function ConsumptionTrendChart({ forecast }: ConsumptionTrendChartProps) 
           height={250}
           initialDimension={{ width: 620, height: 250 }}
         >
-          <LineChart
-            data={history}
-            margin={{ top: 14, right: 16, left: 0, bottom: 8 }}
-          >
+          <LineChart data={history} margin={{ top: 14, right: 16, left: 0, bottom: 8 }}>
             <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" />
             <XAxis
               dataKey="date"

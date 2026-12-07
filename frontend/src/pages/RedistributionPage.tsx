@@ -7,11 +7,7 @@ import {
   Skeleton,
   StatCard,
 } from '../components';
-import {
-  LowRiskIcon,
-  MediumRiskIcon,
-  RedistributionIcon,
-} from '../components/Icons';
+import { LowRiskIcon, MediumRiskIcon, RedistributionIcon } from '../components/Icons';
 import {
   ProposalCard,
   evaluateProposalConstraints,
@@ -49,13 +45,12 @@ export function RedistributionPage() {
 
   const { data, isLoading, error, retry } = useApiQuery<RedistributionBundle>(
     async (signal) => {
-      const [redistribution, facilities, inventory, forecast] =
-        await Promise.all([
-          apiClient.getRedistribution({ scenario }, { signal }),
-          apiClient.getFacilities(scenario, { signal }),
-          apiClient.getInventory({ scenario }, { signal }),
-          apiClient.getForecast({ scenario }, { signal }),
-        ]);
+      const [redistribution, facilities, inventory, forecast] = await Promise.all([
+        apiClient.getRedistribution({ scenario }, { signal }),
+        apiClient.getFacilities(scenario, { signal }),
+        apiClient.getInventory({ scenario }, { signal }),
+        apiClient.getForecast({ scenario }, { signal }),
+      ]);
       return { redistribution, facilities, inventory, forecast };
     },
     [scenario, refreshNonce]
@@ -64,9 +59,7 @@ export function RedistributionPage() {
   const visibleProposals = useMemo(() => {
     if (!data) return [];
     if (statusFilter === 'all') return data.redistribution.proposals;
-    return data.redistribution.proposals.filter(
-      (p) => p.status === statusFilter
-    );
+    return data.redistribution.proposals.filter((p) => p.status === statusFilter);
   }, [data, statusFilter]);
 
   const handleConfirmDecision = async () => {
@@ -129,7 +122,8 @@ export function RedistributionPage() {
         <div>
           <h1 className="page-title">Smart Resource Redistribution</h1>
           <p className="page-subtitle">
-            Inter-facility transfer proposals balancing shortage urgency, expiry rescue, transport limits, and cold-chain compatibility.
+            Inter-facility transfer proposals balancing shortage urgency, expiry rescue,
+            transport limits, and cold-chain compatibility.
           </p>
         </div>
 
@@ -141,9 +135,7 @@ export function RedistributionPage() {
             id="redistribution-status-filter"
             className="field-control"
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as 'all' | ProposalStatus)
-            }
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | ProposalStatus)}
           >
             <option value="all">All proposals</option>
             <option value="pending">Pending authorised review</option>
@@ -175,7 +167,7 @@ export function RedistributionPage() {
           subtitle="Awaiting coordinator decision"
           icon={<MediumRiskIcon />}
           accent="medium"
-          loading={isLoading}
+          loading={isLoading && !data}
         />
         <StatCard
           title="Approved Transfers"
@@ -183,7 +175,7 @@ export function RedistributionPage() {
           subtitle="Authorized for dispatch"
           icon={<LowRiskIcon />}
           accent="low"
-          loading={isLoading}
+          loading={isLoading && !data}
         />
         <StatCard
           title="Units Proposed"
@@ -191,7 +183,7 @@ export function RedistributionPage() {
           subtitle="Across active proposals"
           icon={<RedistributionIcon />}
           accent="brand"
-          loading={isLoading}
+          loading={isLoading && !data}
         />
         <StatCard
           title="Expiry Units Saved"
@@ -199,13 +191,17 @@ export function RedistributionPage() {
           subtitle="Prevented from expiring unused"
           icon={<LowRiskIcon />}
           accent="brand"
-          loading={isLoading}
+          loading={isLoading && !data}
         />
       </section>
 
-      {isLoading || !data ? (
+      {!data ? (
         <div className="panel-card">
-          <Skeleton lines={5} height="2.5rem" label="Loading redistribution proposals" />
+          <Skeleton
+            lines={5}
+            height="2.5rem"
+            label="Loading redistribution proposals"
+          />
         </div>
       ) : visibleProposals.length === 0 ? (
         <EmptyState
@@ -247,7 +243,9 @@ export function RedistributionPage() {
             : ''
         }
         confirmLabel={
-          pendingAction?.decision === 'approve' ? 'Confirm approval' : 'Confirm rejection'
+          pendingAction?.decision === 'approve'
+            ? 'Confirm approval'
+            : 'Confirm rejection'
         }
         variant={pendingAction?.decision === 'reject' ? 'danger' : 'primary'}
         isSubmitting={isSubmitting}

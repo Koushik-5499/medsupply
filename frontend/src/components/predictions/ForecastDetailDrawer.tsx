@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { ForecastItem } from '../../types';
 import { CloseIcon } from '../Icons';
 import { RiskBadge } from '../RiskBadge';
@@ -8,12 +9,38 @@ export interface ForecastDetailDrawerProps {
   onClose: () => void;
 }
 
-export function ForecastDetailDrawer({
-  forecast,
-  onClose,
-}: ForecastDetailDrawerProps) {
+export function ForecastDetailDrawer({ forecast, onClose }: ForecastDetailDrawerProps) {
+  const drawerRef = useRef<HTMLElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawerRef.current?.focus({ preventScroll: true });
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus({ preventScroll: true });
+    };
+  }, [forecast.facility_id, forecast.medicine_id]);
+
   return (
     <section
+      ref={drawerRef}
+      tabIndex={-1}
       className="batch-detail-panel"
       aria-labelledby="forecast-drawer-title"
     >
@@ -23,15 +50,12 @@ export function ForecastDetailDrawer({
             {forecast.medicine_name} — {forecast.facility_name}
           </h2>
           <p className="panel-description">
-            Forecast detail & {forecast.history_days_used}-day consumption velocity breakdown
+            Forecast detail & {forecast.history_days_used}-day consumption velocity
+            breakdown
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={onClose}
-        >
+        <button type="button" className="btn btn-secondary" onClick={onClose}>
           <CloseIcon />
           <span>Close forecast details</span>
         </button>
@@ -45,7 +69,8 @@ export function ForecastDetailDrawer({
           Avg Daily Use: <strong>{forecast.avg_daily_consumption}/day</strong>
         </span>
         <span>
-          Recent 14d Avg: <strong>{forecast.recent_14d_avg}/day</strong> ({forecast.consumption_trend})
+          Recent 14d Avg: <strong>{forecast.recent_14d_avg}/day</strong> (
+          {forecast.consumption_trend})
         </span>
         <span>
           Days to Stockout:{' '}
@@ -56,8 +81,7 @@ export function ForecastDetailDrawer({
           </strong>
         </span>
         <span>
-          Predicted Date:{' '}
-          <strong>{forecast.predicted_stockout_date ?? 'N/A'}</strong>
+          Predicted Date: <strong>{forecast.predicted_stockout_date ?? 'N/A'}</strong>
         </span>
         <span>
           30d Projected Demand:{' '}

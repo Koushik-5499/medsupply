@@ -151,9 +151,7 @@ const BATCH_COLUMNS: DataTableColumn<InventoryBatch>[] = [
                 ? 'medium'
                 : 'low'
         }
-        label={
-          b.days_to_expiry <= 30 ? 'Expiring soon' : 'Healthy shelf life'
-        }
+        label={b.days_to_expiry <= 30 ? 'Expiring soon' : 'Healthy shelf life'}
       />
     ),
   },
@@ -194,8 +192,7 @@ const FLAT_TABLE_COLUMNS: DataTableColumn<EnrichedCell>[] = [
     align: 'right',
     sortable: true,
     sortValue: (c) => c.daysOfCover,
-    render: (c) =>
-      c.daysOfCover !== null ? `${c.daysOfCover} days` : 'No demand',
+    render: (c) => (c.daysOfCover !== null ? `${c.daysOfCover} days` : 'No demand'),
   },
   {
     key: 'earliestExpiry',
@@ -215,18 +212,63 @@ const FLAT_TABLE_COLUMNS: DataTableColumn<EnrichedCell>[] = [
 
 export function InventoryPage() {
   const { scenario, setScenario } = useAppState();
-  const [facilityFilter, setFacilityFilter] = useState<string>('all');
-  const [medicineFilter, setMedicineFilter] = useState<string>('all');
-  const [riskFilter, setRiskFilter] = useState<'all' | RiskLevel>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedCellKey, setSelectedCellKey] = useState<string | null>(null);
+  const [filterState, setFilterState] = useState<{
+    scenario: string;
+    facilityFilter: string;
+    medicineFilter: string;
+    riskFilter: 'all' | RiskLevel;
+    searchQuery: string;
+    selectedCellKey: string | null;
+  }>({
+    scenario,
+    facilityFilter: 'all',
+    medicineFilter: 'all',
+    riskFilter: 'all',
+    searchQuery: '',
+    selectedCellKey: null,
+  });
+
+  const activeFilters =
+    filterState.scenario === scenario
+      ? filterState
+      : {
+          scenario,
+          facilityFilter: 'all',
+          medicineFilter: 'all',
+          riskFilter: 'all' as const,
+          searchQuery: '',
+          selectedCellKey: null,
+        };
+
+  const { facilityFilter, medicineFilter, riskFilter, searchQuery, selectedCellKey } =
+    activeFilters;
+
+  const updateFilters = (patch: Partial<Omit<typeof activeFilters, 'scenario'>>) => {
+    setFilterState((prev) => {
+      const base =
+        prev.scenario === scenario
+          ? prev
+          : {
+              scenario,
+              facilityFilter: 'all',
+              medicineFilter: 'all',
+              riskFilter: 'all' as const,
+              searchQuery: '',
+              selectedCellKey: null,
+            };
+      return { ...base, ...patch };
+    });
+  };
 
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadSuccess, setUploadSuccess] =
-    useState<UploadInventoryResponse | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<UploadInventoryResponse | null>(
+    null
+  );
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNonce, setUploadNonce] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const batchDrawerRef = useRef<HTMLElement>(null);
+  const lastCellBtnRef = useRef<HTMLElement | null>(null);
 
   const { data, isLoading, error, retry } = useApiQuery<InventoryBundle>(
     async (signal) => {
@@ -240,14 +282,7 @@ export function InventoryPage() {
     [scenario, uploadNonce]
   );
 
-  // Reset filters and selection when scenario changes cleanly
-  useEffect(() => {
-    setFacilityFilter('all');
-    setMedicineFilter('all');
-    setRiskFilter('all');
-    setSearchQuery('');
-    setSelectedCellKey(null);
-  }, [scenario]);
+  // Batch drawer keyboard focus management and Escape dismissal
 
   const enrichedMap = useMemo(() => {
     const map = new Map<string, EnrichedCell>();
@@ -289,16 +324,10 @@ export function InventoryPage() {
   const filteredCells = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allCells.filter((cell) => {
-      if (
-        facilityFilter !== 'all' &&
-        cell.item.facility_id !== facilityFilter
-      ) {
+      if (facilityFilter !== 'all' && cell.item.facility_id !== facilityFilter) {
         return false;
       }
-      if (
-        medicineFilter !== 'all' &&
-        cell.item.medicine_id !== medicineFilter
-      ) {
+      if (medicineFilter !== 'all' && cell.item.medicine_id !== medicineFilter) {
         return false;
       }
       if (riskFilter !== 'all' && cell.riskLevel !== riskFilter) {
@@ -323,11 +352,7 @@ export function InventoryPage() {
 
   const filteredCellKeys = useMemo(
     () =>
-      new Set(
-        filteredCells.map(
-          (c) => `${c.item.facility_id}::${c.item.medicine_id}`
-        )
-      ),
+      new Set(filteredCells.map((c) => `${c.item.facility_id}::${c.item.medicine_id}`)),
     [filteredCells]
   );
 
@@ -359,6 +384,23 @@ export function InventoryPage() {
     return enrichedMap.get(selectedCellKey) ?? null;
   }, [selectedCellKey, enrichedMap]);
 
+  useEffect(() => {
+    if (!selectedCell) return;
+
+    batchDrawerRef.current?.focus({ preventScroll: true });
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setFilterState((prev) => ({ ...prev, selectedCellKey: null }));
+        lastCellBtnRef.current?.focus({ preventScroll: true });
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [selectedCell]);
+
   const hasActiveFilters =
     facilityFilter !== 'all' ||
     medicineFilter !== 'all' ||
@@ -366,10 +408,12 @@ export function InventoryPage() {
     searchQuery.trim().length > 0;
 
   const clearFilters = () => {
-    setFacilityFilter('all');
-    setMedicineFilter('all');
-    setRiskFilter('all');
-    setSearchQuery('');
+    updateFilters({
+      facilityFilter: 'all',
+      medicineFilter: 'all',
+      riskFilter: 'all',
+      searchQuery: '',
+    });
   };
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -445,7 +489,8 @@ export function InventoryPage() {
         <div>
           <h1 className="page-title">Inventory Matrix & Batch Explorer</h1>
           <p className="page-subtitle">
-            Inspect Facility × Medicine stock levels, low/surplus status, FEFO batch expiries, or upload simulated inventory CSVs.
+            Inspect Facility × Medicine stock levels, low/surplus status, FEFO batch
+            expiries, or upload simulated inventory CSVs.
           </p>
         </div>
 
@@ -475,8 +520,8 @@ export function InventoryPage() {
           <strong>{uploadSuccess.filename}</strong> uploaded successfully:{' '}
           {uploadSuccess.rows_accepted} rows accepted across{' '}
           {uploadSuccess.facilities_count} facilities and{' '}
-          {uploadSuccess.medicines_count} medicines ({uploadSuccess.total_units}{' '}
-          total units).
+          {uploadSuccess.medicines_count} medicines ({uploadSuccess.total_units} total
+          units).
         </div>
       ) : null}
 
@@ -502,7 +547,7 @@ export function InventoryPage() {
               id="inv-facility-filter"
               className="field-control"
               value={facilityFilter}
-              onChange={(e) => setFacilityFilter(e.target.value)}
+              onChange={(e) => updateFilters({ facilityFilter: e.target.value })}
             >
               <option value="all">All facilities</option>
               {data?.facilities.facilities.map((fac) => (
@@ -521,7 +566,7 @@ export function InventoryPage() {
               id="inv-medicine-filter"
               className="field-control"
               value={medicineFilter}
-              onChange={(e) => setMedicineFilter(e.target.value)}
+              onChange={(e) => updateFilters({ medicineFilter: e.target.value })}
             >
               <option value="all">All medicines</option>
               {medicineOptions.map((med) => (
@@ -541,7 +586,7 @@ export function InventoryPage() {
               className="field-control"
               value={riskFilter}
               onChange={(e) =>
-                setRiskFilter(e.target.value as 'all' | RiskLevel)
+                updateFilters({ riskFilter: e.target.value as 'all' | RiskLevel })
               }
             >
               <option value="all">All risk levels</option>
@@ -562,23 +607,19 @@ export function InventoryPage() {
               className="field-control"
               placeholder="Search medicine, facility, or batch ID..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => updateFilters({ searchQuery: e.target.value })}
             />
           </div>
         </div>
 
         {hasActiveFilters ? (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={clearFilters}
-          >
+          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
             Clear filters
           </button>
         ) : null}
       </section>
 
-      {isLoading || !data ? (
+      {!data ? (
         <div className="panel-card">
           <Skeleton lines={5} height="2.25rem" label="Loading inventory matrix" />
         </div>
@@ -604,12 +645,11 @@ export function InventoryPage() {
             className="matrix-table-wrapper"
             role="region"
             aria-label="Facility by Medicine inventory matrix"
-            tabIndex={0}
           >
             <table className="matrix-table">
               <caption>
-                Facility × Medicine Stock Matrix ({scenario} scenario) — click any
-                cell to inspect batches and days of cover
+                Facility × Medicine Stock Matrix ({scenario} scenario) — click any cell
+                to inspect batches and days of cover
               </caption>
               <thead>
                 <tr>
@@ -630,7 +670,11 @@ export function InventoryPage() {
                         {med.coldChain ? (
                           <span
                             className="matrix-med-sub"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
                           >
                             <SnowflakeIcon /> Cold-chain
                           </span>
@@ -648,9 +692,7 @@ export function InventoryPage() {
                         return (
                           <td key={key}>
                             <span className="matrix-cell-na">
-                              {med.coldChain && !fac.cold_chain
-                                ? 'No cold-chain'
-                                : '—'}
+                              {med.coldChain && !fac.cold_chain ? 'No cold-chain' : '—'}
                             </span>
                           </td>
                         );
@@ -664,9 +706,12 @@ export function InventoryPage() {
                             className={`matrix-cell-btn matrix-cell-btn--${cell.cellKind}`}
                             aria-pressed={isSelected}
                             aria-label={`${med.name} at ${fac.name}: ${cell.item.total_quantity} ${cell.item.unit}, ${cell.statusLabel}, ${cell.daysOfCover !== null ? `${cell.daysOfCover} days cover` : 'no demand'}. Inspect batches.`}
-                            onClick={() =>
-                              setSelectedCellKey(isSelected ? null : key)
-                            }
+                            onClick={(event) => {
+                              lastCellBtnRef.current = event.currentTarget;
+                              updateFilters({
+                                selectedCellKey: isSelected ? null : key,
+                              });
+                            }}
                           >
                             <div className="matrix-cell-top">
                               <span className="matrix-cell-qty">
@@ -684,9 +729,7 @@ export function InventoryPage() {
                                 ? `${cell.daysOfCover}d cover`
                                 : 'Stable'}{' '}
                               · {cell.item.batches.length}{' '}
-                              {cell.item.batches.length === 1
-                                ? 'batch'
-                                : 'batches'}
+                              {cell.item.batches.length === 1 ? 'batch' : 'batches'}
                             </span>
                           </button>
                         </td>
@@ -700,6 +743,8 @@ export function InventoryPage() {
 
           {selectedCell ? (
             <section
+              ref={batchDrawerRef}
+              tabIndex={-1}
               className="batch-detail-panel"
               aria-labelledby="batch-drawer-heading"
             >
@@ -716,7 +761,10 @@ export function InventoryPage() {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => setSelectedCellKey(null)}
+                  onClick={() => {
+                    updateFilters({ selectedCellKey: null });
+                    lastCellBtnRef.current?.focus({ preventScroll: true });
+                  }}
                 >
                   <CloseIcon />
                   <span>Close batch details</span>
@@ -742,15 +790,12 @@ export function InventoryPage() {
                   <>
                     <span>
                       Daily Burn:{' '}
-                      <strong>
-                        {selectedCell.forecast.avg_daily_consumption}/day
-                      </strong>
+                      <strong>{selectedCell.forecast.avg_daily_consumption}/day</strong>
                     </span>
                     <span>
                       Predicted Stockout:{' '}
                       <strong>
-                        {selectedCell.forecast.predicted_stockout_date ??
-                          'None'}
+                        {selectedCell.forecast.predicted_stockout_date ?? 'None'}
                       </strong>
                     </span>
                   </>

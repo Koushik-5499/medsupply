@@ -208,9 +208,7 @@ export function mockGetExpiry(params?: ExpiryQueryParams): ExpiryResponse {
         0
       ),
       estimated_wastage_value_usd: Number(
-        batches
-          .reduce((sum, b) => sum + b.estimated_wastage_value_usd, 0)
-          .toFixed(2)
+        batches.reduce((sum, b) => sum + b.estimated_wastage_value_usd, 0).toFixed(2)
       ),
     },
     batches,
@@ -235,7 +233,10 @@ export function mockGetRedistribution(
   };
 }
 
-function applyApprovedTransfer(dataset: ScenarioDataset, proposal: RedistributionProposal): void {
+function applyApprovedTransfer(
+  dataset: ScenarioDataset,
+  proposal: RedistributionProposal
+): void {
   const sourceItem = dataset.inventory.items.find(
     (item) =>
       item.facility_id === proposal.from_facility &&
@@ -316,7 +317,9 @@ export function mockDecideRedistribution(
   // Locate proposal in specified scenario or search available scenarios
   const candidateScenarios: ScenarioId[] = scenario
     ? [scenario]
-    : (['challenge', 'extended', 'uploaded'] as ScenarioId[]).filter((s) => Boolean(store[s]));
+    : (['challenge', 'extended', 'uploaded'] as ScenarioId[]).filter((s) =>
+        Boolean(store[s])
+      );
 
   let targetDataset: ScenarioDataset | undefined;
   let proposal: RedistributionProposal | undefined;
@@ -395,10 +398,7 @@ export function mockGetProcurement(
     summary: {
       total_recommendations: recs.length,
       immediate_orders: recs.filter((r) => r.urgency === 'immediate').length,
-      total_recommended_units: recs.reduce(
-        (sum, r) => sum + r.recommended_quantity,
-        0
-      ),
+      total_recommended_units: recs.reduce((sum, r) => sum + r.recommended_quantity, 0),
       estimated_total_cost_usd: Number(
         recs.reduce((sum, r) => sum + r.estimated_cost_usd, 0).toFixed(2)
       ),
@@ -458,7 +458,9 @@ export function mockExplain(request: ExplainRequest): ExplainResponse {
           },
           {
             label: 'Cold-Chain Safety',
-            value: proposal.cold_chain_required ? '2-8C verified' : 'Ambient compatible',
+            value: proposal.cold_chain_required
+              ? '2-8C verified'
+              : 'Ambient compatible',
             impact: 'positive',
             weight: 0.3,
           },
@@ -489,11 +491,12 @@ export function mockExplain(request: ExplainRequest): ExplainResponse {
       (!request.facility_id || r.facility_id === request.facility_id) &&
       (!request.medicine_id || r.medicine_id === request.medicine_id)
   );
-  const matchingExpiry = dataset.expiry.batches.find(
-    (b) =>
-      (!request.medicine_id || b.medicine_id === request.medicine_id) &&
-      (!request.facility_id || b.facility_id === request.facility_id)
-  ) ?? dataset.expiry.batches.find((b) => b.medicine_id === request.medicine_id);
+  const matchingExpiry =
+    dataset.expiry.batches.find(
+      (b) =>
+        (!request.medicine_id || b.medicine_id === request.medicine_id) &&
+        (!request.facility_id || b.facility_id === request.facility_id)
+    ) ?? dataset.expiry.batches.find((b) => b.medicine_id === request.medicine_id);
 
   const criticalCount = dataset.forecast.summary.critical;
   const expiryUnits = dataset.expiry.summary.total_units_likely_to_expire;
@@ -525,7 +528,8 @@ export function mockExplain(request: ExplainRequest): ExplainResponse {
         facility_id: targetForecast.facility_id,
         facility_name: targetForecast.facility_name,
         role:
-          targetForecast.risk_level === 'critical' || targetForecast.risk_level === 'high'
+          targetForecast.risk_level === 'critical' ||
+          targetForecast.risk_level === 'high'
             ? 'shortage_risk'
             : 'monitored_facility',
         impact: `${targetForecast.current_stock} units on hand (${coverLabel}, ${targetForecast.risk_level} risk).`,
@@ -592,7 +596,8 @@ export function mockExplain(request: ExplainRequest): ExplainResponse {
           label: 'Days to Stockout',
           value: `${coverLabel} (${targetForecast.risk_level})`,
           impact:
-            targetForecast.risk_level === 'critical' || targetForecast.risk_level === 'high'
+            targetForecast.risk_level === 'critical' ||
+            targetForecast.risk_level === 'high'
               ? 'negative'
               : 'positive',
           weight: 0.42,
@@ -600,7 +605,8 @@ export function mockExplain(request: ExplainRequest): ExplainResponse {
         {
           label: 'Demand Velocity & Trend',
           value: `${targetForecast.avg_daily_consumption}/day (${targetForecast.consumption_trend})`,
-          impact: targetForecast.consumption_trend === 'increasing' ? 'negative' : 'neutral',
+          impact:
+            targetForecast.consumption_trend === 'increasing' ? 'negative' : 'neutral',
           weight: 0.33,
         },
         {
@@ -608,7 +614,11 @@ export function mockExplain(request: ExplainRequest): ExplainResponse {
           value: matchingProposal
             ? `${matchingProposal.quantity} units transferable in ${matchingProposal.transit_hours}h`
             : `${expiryUnits} units at 30d expiry risk`,
-          impact: matchingProposal ? 'positive' : expiryUnits > 0 ? 'negative' : 'positive',
+          impact: matchingProposal
+            ? 'positive'
+            : expiryUnits > 0
+              ? 'negative'
+              : 'positive',
           weight: 0.25,
         },
       ],
@@ -680,14 +690,21 @@ export async function mockUploadInventory(
     throw new MockApiError(422, {
       error: {
         code: 'INVALID_CSV_FORMAT',
-        message: 'Uploaded CSV must contain a header row and at least one inventory record.',
+        message:
+          'Uploaded CSV must contain a header row and at least one inventory record.',
         details: { missing_columns: [], row_errors: [] },
       },
     });
   }
 
   const headers = lines[0].split(',').map((h) => h.trim());
-  const required = ['facility_id', 'medicine_id', 'batch_id', 'quantity', 'expiry_date'];
+  const required = [
+    'facility_id',
+    'medicine_id',
+    'batch_id',
+    'quantity',
+    'expiry_date',
+  ];
   const missing = required.filter((col) => !headers.includes(col));
 
   if (missing.length > 0) {
@@ -714,15 +731,13 @@ export async function mockUploadInventory(
   ];
 
   const base = cloneDataset(BASE_FIXTURES.challenge);
-  const facIndex = Object.fromEntries(
-    allBaseFacilities.map((f) => [f.facility_id, f])
-  );
+  const facIndex = Object.fromEntries(allBaseFacilities.map((f) => [f.facility_id, f]));
   const itemMeta = new Map(allBaseItems.map((item) => [item.medicine_id, item]));
   const forecastMeta = new Map(
     allBaseForecasts.map((fc) => [`${fc.facility_id}::${fc.medicine_id}`, fc])
   );
 
-  const grouped = new Map<string, typeof base.inventory.items[number]>();
+  const grouped = new Map<string, (typeof base.inventory.items)[number]>();
   const warnings: string[] = [];
   let totalUnits = 0;
   let accepted = 0;
@@ -773,7 +788,9 @@ export async function mockUploadInventory(
     const facName = facIndex[row.facility_id]?.name ?? row.facility_id;
     const medMeta = itemMeta.get(row.medicine_id);
     if (!facIndex[row.facility_id] || !medMeta) {
-      warnings.push(`Row ${i + 1}: using fallback metadata for ${row.facility_id}/${row.medicine_id}.`);
+      warnings.push(
+        `Row ${i + 1}: using fallback metadata for ${row.facility_id}/${row.medicine_id}.`
+      );
     }
 
     if (!grouped.has(key)) {
@@ -838,37 +855,33 @@ export async function mockUploadInventory(
     };
   });
 
-  const uniqueFacilities = Array.from(
-    new Set(uploadedItems.map((x) => x.facility_id))
-  );
+  const uniqueFacilities = Array.from(new Set(uploadedItems.map((x) => x.facility_id)));
   const uploadedFacilities = uniqueFacilities.map((fid, idx) => {
     const known = facIndex[fid];
     const facItems = uploadedItems.filter((item) => item.facility_id === fid);
     const facCritical = uploadedForecasts.filter(
       (fc) => fc.facility_id === fid && fc.risk_level === 'critical'
     ).length;
-    return (
-      known
-        ? {
-            ...known,
-            total_stock_units: facItems.reduce((s, x) => s + x.total_quantity, 0),
-            critical_alerts: facCritical,
-          }
-        : {
-            facility_id: fid,
-            name: fid,
-            facility_type: 'clinic' as const,
-            region: 'Uploaded Network',
-            lat: 12.95 + idx * 0.12,
-            lng: 77.55 + idx * 0.14,
-            cold_chain: false,
-            storage_capacity_units: 1000,
-            total_stock_units: facItems.reduce((s, x) => s + x.total_quantity, 0),
-            critical_alerts: facCritical,
-            distances_km: {},
-            transit_hours: {},
-          }
-    );
+    return known
+      ? {
+          ...known,
+          total_stock_units: facItems.reduce((s, x) => s + x.total_quantity, 0),
+          critical_alerts: facCritical,
+        }
+      : {
+          facility_id: fid,
+          name: fid,
+          facility_type: 'clinic' as const,
+          region: 'Uploaded Network',
+          lat: 12.95 + idx * 0.12,
+          lng: 77.55 + idx * 0.14,
+          cold_chain: false,
+          storage_capacity_units: 1000,
+          total_stock_units: facItems.reduce((s, x) => s + x.total_quantity, 0),
+          critical_alerts: facCritical,
+          distances_km: {},
+          transit_hours: {},
+        };
   });
 
   base.scenario = scenarioName;
@@ -914,4 +927,3 @@ export async function mockUploadInventory(
     uploaded_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
   };
 }
-

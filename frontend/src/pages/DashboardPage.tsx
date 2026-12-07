@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient, useApiQuery } from '../api';
 import {
@@ -113,21 +113,15 @@ export function DashboardPage() {
 
   const { data, isLoading, error, retry } = useApiQuery<DashboardBundle>(
     async (signal) => {
-      const [
-        facilities,
-        inventory,
-        forecast,
-        expiry,
-        redistribution,
-        procurement,
-      ] = await Promise.all([
-        apiClient.getFacilities(scenario, { signal }),
-        apiClient.getInventory({ scenario }, { signal }),
-        apiClient.getForecast({ scenario }, { signal }),
-        apiClient.getExpiry({ scenario, horizon_days: 30 }, { signal }),
-        apiClient.getRedistribution({ scenario }, { signal }),
-        apiClient.getProcurement({ scenario }, { signal }),
-      ]);
+      const [facilities, inventory, forecast, expiry, redistribution, procurement] =
+        await Promise.all([
+          apiClient.getFacilities(scenario, { signal }),
+          apiClient.getInventory({ scenario }, { signal }),
+          apiClient.getForecast({ scenario }, { signal }),
+          apiClient.getExpiry({ scenario, horizon_days: 30 }, { signal }),
+          apiClient.getRedistribution({ scenario }, { signal }),
+          apiClient.getProcurement({ scenario }, { signal }),
+        ]);
 
       return {
         facilities,
@@ -141,27 +135,41 @@ export function DashboardPage() {
     [scenario]
   );
 
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('');
-  const [selectedMedicineId, setSelectedMedicineId] = useState<string>('');
+  const [chartSelection, setChartSelection] = useState<{
+    scenario: string;
+    facilityId: string;
+    medicineId: string;
+  } | null>(null);
 
-  useEffect(() => {
-    if (!data || data.forecast.forecasts.length === 0) return;
-    const defaultPair = data.forecast.forecasts[0];
-    setSelectedFacilityId(defaultPair.facility_id);
-    setSelectedMedicineId(defaultPair.medicine_id);
-  }, [data]);
+  const selectedFacilityId =
+    chartSelection?.scenario === scenario
+      ? chartSelection.facilityId
+      : (data?.forecast.forecasts[0]?.facility_id ?? '');
+
+  const selectedMedicineId =
+    chartSelection?.scenario === scenario
+      ? chartSelection.medicineId
+      : (data?.forecast.forecasts[0]?.medicine_id ?? '');
 
   const handleSelectFacility = (facilityId: string) => {
-    setSelectedFacilityId(facilityId);
     if (!data) return;
     const match =
       data.forecast.forecasts.find(
-        (f) =>
-          f.facility_id === facilityId && f.medicine_id === selectedMedicineId
+        (f) => f.facility_id === facilityId && f.medicine_id === selectedMedicineId
       ) ?? data.forecast.forecasts.find((f) => f.facility_id === facilityId);
-    if (match) {
-      setSelectedMedicineId(match.medicine_id);
-    }
+    setChartSelection({
+      scenario,
+      facilityId,
+      medicineId: match?.medicine_id ?? selectedMedicineId,
+    });
+  };
+
+  const handleSelectMedicine = (medicineId: string) => {
+    setChartSelection({
+      scenario,
+      facilityId: selectedFacilityId,
+      medicineId,
+    });
   };
 
   const metrics = useMemo(() => {
@@ -236,7 +244,8 @@ export function DashboardPage() {
         <div>
           <h1 className="page-title">Supply Intelligence Dashboard</h1>
           <p className="page-subtitle">
-            Real-time simulated stockout risk, expiry exposure, and facility coordination.
+            Real-time simulated stockout risk, expiry exposure, and facility
+            coordination.
           </p>
         </div>
 
@@ -253,9 +262,7 @@ export function DashboardPage() {
           title="Total Medicines Tracked"
           value={metrics?.uniqueMedicines ?? 0}
           subtitle={
-            metrics && data
-              ? `Across ${data.facilities.count} facilities`
-              : undefined
+            metrics && data ? `Across ${data.facilities.count} facilities` : undefined
           }
           delta={metrics ? `${metrics.totalUnits} total units` : undefined}
           icon={<InventoryIcon />}
@@ -267,9 +274,7 @@ export function DashboardPage() {
           title="At Risk of Stockout"
           value={metrics?.atRisk7d ?? 0}
           subtitle="Within 7 days"
-          delta={
-            data ? `${data.forecast.summary.high} high risk (8–14d)` : undefined
-          }
+          delta={data ? `${data.forecast.summary.high} high risk (8–14d)` : undefined}
           icon={<CriticalRiskIcon />}
           accent={metrics && metrics.atRisk7d > 0 ? 'critical' : 'low'}
           loading={isLoading}
@@ -279,9 +284,7 @@ export function DashboardPage() {
           title="Expiring Soon"
           value={metrics?.expiringBatches ?? 0}
           subtitle="Batches within 30 days"
-          delta={
-            metrics ? `${metrics.expiringUnits} units likely unused` : undefined
-          }
+          delta={metrics ? `${metrics.expiringUnits} units likely unused` : undefined}
           icon={<PredictionsIcon />}
           accent={metrics && metrics.expiringBatches > 0 ? 'high' : 'low'}
           loading={isLoading}
@@ -290,12 +293,8 @@ export function DashboardPage() {
         <StatCard
           title="Suggested Transfers"
           value={metrics?.suggestedTransfers ?? 0}
-          subtitle={
-            metrics ? `${metrics.transferUnits} units proposed` : undefined
-          }
-          delta={
-            metrics ? `Saves ${metrics.expirySaved} expiring units` : undefined
-          }
+          subtitle={metrics ? `${metrics.transferUnits} units proposed` : undefined}
+          delta={metrics ? `Saves ${metrics.expirySaved} expiring units` : undefined}
           icon={<RedistributionIcon />}
           accent="brand"
           loading={isLoading}
@@ -319,7 +318,7 @@ export function DashboardPage() {
             selectedFacilityId={selectedFacilityId}
             selectedMedicineId={selectedMedicineId}
             onSelectFacility={handleSelectFacility}
-            onSelectMedicine={setSelectedMedicineId}
+            onSelectMedicine={handleSelectMedicine}
           />
 
           <FacilityMap
@@ -336,7 +335,8 @@ export function DashboardPage() {
               AI Recommendations
             </h2>
             <p className="panel-description">
-              Top priority actions combining stockout forecasting, expiry rescue, and procurement lead times.
+              Top priority actions combining stockout forecasting, expiry rescue, and
+              procurement lead times.
             </p>
           </div>
           <Link to="/ai-insights" className="recommendation-link">
@@ -358,9 +358,7 @@ export function DashboardPage() {
               <article key={rec.id} className="recommendation-card">
                 <div>
                   <div className="recommendation-card-top">
-                    <span className="recommendation-category">
-                      {rec.category}
-                    </span>
+                    <span className="recommendation-category">{rec.category}</span>
                     <RiskBadge level={rec.riskLevel} />
                   </div>
                   <h3 className="recommendation-title">{rec.title}</h3>

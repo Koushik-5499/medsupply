@@ -1,18 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { apiClient, useApiQuery } from '../api';
-import {
-  EmptyState,
-  ErrorState,
-  Skeleton,
-} from '../components';
+import { EmptyState, ErrorState, Skeleton } from '../components';
 import { AiInsightsIcon, AlertCircleIcon } from '../components/Icons';
 import { ExplanationResult } from '../components/insights/ExplanationResult';
 import { useAppState } from '../context/AppStateContext';
-import type {
-  ExplainResponse,
-  FacilitiesResponse,
-  InventoryResponse,
-} from '../types';
+import type { ExplainResponse, FacilitiesResponse, InventoryResponse } from '../types';
 
 interface InsightsOptionsBundle {
   facilities: FacilitiesResponse;
@@ -21,13 +13,19 @@ interface InsightsOptionsBundle {
 
 export function AiInsightsPage() {
   const { scenario } = useAppState();
-  const [facilityId, setFacilityId] = useState<string>('');
-  const [medicineId, setMedicineId] = useState<string>('');
+  const [selection, setSelection] = useState<{
+    scenario: string;
+    facilityId: string;
+    medicineId: string;
+  } | null>(null);
   const [question, setQuestion] = useState<string>('');
 
-  const [explanation, setExplanation] = useState<ExplainResponse | null>(null);
+  const [explainState, setExplainState] = useState<{
+    scenario: string;
+    response: ExplainResponse | null;
+    error: string | null;
+  }>({ scenario, response: null, error: null });
   const [isExplaining, setIsExplaining] = useState(false);
-  const [explainError, setExplainError] = useState<string | null>(null);
 
   const { data, isLoading, error, retry } = useApiQuery<InsightsOptionsBundle>(
     async (signal) => {
@@ -39,6 +37,10 @@ export function AiInsightsPage() {
     },
     [scenario]
   );
+
+  const defaultFacilityId = data?.facilities.facilities[0]?.facility_id ?? '';
+  const facilityId =
+    selection?.scenario === scenario ? selection.facilityId : defaultFacilityId;
 
   const medicineOptions = useMemo(() => {
     if (!data) return [];
@@ -56,39 +58,36 @@ export function AiInsightsPage() {
       .sort((a, b) => a.id.localeCompare(b.id));
   }, [data, facilityId]);
 
-  useEffect(() => {
-    if (!data) return;
-    const firstFac = data.facilities.facilities[0]?.facility_id ?? '';
-    setFacilityId(firstFac);
-    const firstMed =
-      data.inventory.items.find((i) => i.facility_id === firstFac)
-        ?.medicine_id ??
-      data.inventory.items[0]?.medicine_id ??
-      '';
-    setMedicineId(firstMed);
-    setExplanation(null);
-    setExplainError(null);
-  }, [data]);
+  const defaultMedicineId =
+    medicineOptions[0]?.id ?? data?.inventory.items[0]?.medicine_id ?? '';
+  const medicineId =
+    selection?.scenario === scenario &&
+    medicineOptions.some((m) => m.id === selection.medicineId)
+      ? selection.medicineId
+      : defaultMedicineId;
+
+  const explanation = explainState.scenario === scenario ? explainState.response : null;
+  const explainError = explainState.scenario === scenario ? explainState.error : null;
 
   const handleFacilityChange = (nextFacId: string) => {
-    setFacilityId(nextFacId);
     if (!data) return;
     const existsAtFac = data.inventory.items.some(
       (i) => i.facility_id === nextFacId && i.medicine_id === medicineId
     );
-    if (!existsAtFac) {
-      const fallback = data.inventory.items.find(
-        (i) => i.facility_id === nextFacId
-      );
-      if (fallback) {
-        setMedicineId(fallback.medicine_id);
-      }
-    }
+    const nextMedId = existsAtFac
+      ? medicineId
+      : (data.inventory.items.find((i) => i.facility_id === nextFacId)?.medicine_id ??
+        medicineId);
+    setSelection({ scenario, facilityId: nextFacId, medicineId: nextMedId });
+  };
+
+  const handleMedicineChange = (nextMedId: string) => {
+    setSelection({ scenario, facilityId, medicineId: nextMedId });
   };
 
   const handleExplain = async () => {
     setIsExplaining(true);
-    setExplainError(null);
+    setExplainState({ scenario, response: null, error: null });
 
     try {
       const response = await apiClient.explain({
@@ -98,11 +97,13 @@ export function AiInsightsPage() {
         medicine_id: medicineId || undefined,
         question: question.trim() || undefined,
       });
-      setExplanation(response);
+      setExplainState({ scenario, response, error: null });
     } catch (err) {
-      setExplainError(
-        err instanceof Error ? err.message : 'Failed to generate explanation.'
-      );
+      setExplainState({
+        scenario,
+        response: null,
+        error: err instanceof Error ? err.message : 'Failed to generate explanation.',
+      });
     } finally {
       setIsExplaining(false);
     }
@@ -140,7 +141,8 @@ export function AiInsightsPage() {
         <div>
           <h1 className="page-title">AI Decision Intelligence</h1>
           <p className="page-subtitle">
-            Inspect root causes, affected facilities, ranked risk factors, and recommended interventions for any facility-medicine pair.
+            Inspect root causes, affected facilities, ranked risk factors, and
+            recommended interventions for any facility-medicine pair.
           </p>
         </div>
       </div>
@@ -150,10 +152,10 @@ export function AiInsightsPage() {
           <AlertCircleIcon />
         </span>
         <p style={{ margin: 0 }}>
-          <strong>Authorised Decision Disclaimer:</strong> Explanations are
-          advisory outputs generated from simulated supply-chain data via the
-          backend AI or deterministic rules engine. The final clinical, transfer,
-          and procurement decision always belongs to authorised personnel.
+          <strong>Authorised Decision Disclaimer:</strong> Explanations are advisory
+          outputs generated from simulated supply-chain data via the backend AI or
+          deterministic rules engine. The final clinical, transfer, and procurement
+          decision always belongs to authorised personnel.
         </p>
       </div>
 
@@ -188,7 +190,7 @@ export function AiInsightsPage() {
                 id="insights-medicine-select"
                 className="field-control"
                 value={medicineId}
-                onChange={(e) => setMedicineId(e.target.value)}
+                onChange={(e) => handleMedicineChange(e.target.value)}
               >
                 {medicineOptions.map((med) => (
                   <option key={med.id} value={med.id}>

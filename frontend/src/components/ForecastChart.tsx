@@ -151,8 +151,7 @@ export function ForecastChart({
     return (
       forecasts.find(
         (f) =>
-          f.facility_id === selectedFacilityId &&
-          f.medicine_id === selectedMedicineId
+          f.facility_id === selectedFacilityId && f.medicine_id === selectedMedicineId
       ) ??
       forecasts.find((f) => f.facility_id === selectedFacilityId) ??
       forecasts[0] ??
@@ -276,11 +275,7 @@ export function ForecastChart({
         <RiskBadge level={activeForecast.risk_level} />
       </div>
 
-      <figure
-        className="chart-surface"
-        role="region"
-        aria-label={chartSummary}
-      >
+      <figure className="chart-surface" role="region" aria-label={chartSummary}>
         <ResponsiveContainer
           width="100%"
           height={290}

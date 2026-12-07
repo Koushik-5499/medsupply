@@ -55,9 +55,7 @@ describe('PredictionsPage & ExpiryTabPanel', () => {
 
     // Open data table alternative inside consumption trend chart
     fireEvent.click(screen.getByRole('button', { name: 'Show data table' }));
-    expect(
-      screen.getByText(/Consumption History — Facility A/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Consumption History — Facility A/i)).toBeInTheDocument();
 
     expect(await axe(container)).toHaveNoViolations();
   });

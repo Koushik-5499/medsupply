@@ -80,9 +80,7 @@ export function AppStateProvider({
     [theme, setTheme, toggleTheme, scenario]
   );
 
-  return (
-    <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
-  );
+  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }
 
 export function useAppState(): AppStateContextValue {

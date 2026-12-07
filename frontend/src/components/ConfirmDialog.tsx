@@ -43,9 +43,7 @@ export function ConfirmDialog({
     if (!isOpen) return;
 
     previousFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     // Move focus safely to Cancel button on open
     cancelBtnRef.current?.focus();

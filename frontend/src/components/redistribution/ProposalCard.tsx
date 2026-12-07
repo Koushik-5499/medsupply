@@ -5,11 +5,7 @@ import type {
   InventoryItem,
   RedistributionProposal,
 } from '../../types';
-import {
-  CriticalRiskIcon,
-  LowRiskIcon,
-  MediumRiskIcon,
-} from '../Icons';
+import { CriticalRiskIcon, LowRiskIcon, MediumRiskIcon } from '../Icons';
 
 const MAX_TRANSPORT_UNITS = 200;
 
@@ -31,23 +27,17 @@ export function evaluateProposalConstraints(
 
   const donorForecast = forecasts.find(
     (f) =>
-      f.facility_id === proposal.from_facility &&
-      f.medicine_id === proposal.medicine
+      f.facility_id === proposal.from_facility && f.medicine_id === proposal.medicine
   );
   const recipientForecast = forecasts.find(
-    (f) =>
-      f.facility_id === proposal.to_facility &&
-      f.medicine_id === proposal.medicine
+    (f) => f.facility_id === proposal.to_facility && f.medicine_id === proposal.medicine
   );
 
   const donorItem = inventory.find(
     (i) =>
-      i.facility_id === proposal.from_facility &&
-      i.medicine_id === proposal.medicine
+      i.facility_id === proposal.from_facility && i.medicine_id === proposal.medicine
   );
-  const sourceBatch = donorItem?.batches.find(
-    (b) => b.batch_id === proposal.batch_id
-  );
+  const sourceBatch = donorItem?.batches.find((b) => b.batch_id === proposal.batch_id);
 
   const transitDays = proposal.transit_hours / 24;
 
@@ -61,8 +51,7 @@ export function evaluateProposalConstraints(
     donorForecast && donorForecast.avg_daily_consumption > 0
       ? Number((remainingDonorStock / donorForecast.avg_daily_consumption).toFixed(1))
       : null;
-  const safetyPass =
-    donorCoverAfter === null || donorCoverAfter >= 21;
+  const safetyPass = donorCoverAfter === null || donorCoverAfter >= 21;
 
   // 2. Arrives before stockout
   const recipientDays = recipientForecast?.days_to_stockout ?? null;

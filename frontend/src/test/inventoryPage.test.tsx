@@ -79,6 +79,15 @@ describe('InventoryPage', () => {
     expect(within(batchPanel).getByText('50 days')).toBeInTheDocument();
 
     expect(await axe(container)).toHaveNoViolations();
+
+    // Escape closes drawer and restores focus to the selected matrix cell button
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(
+      screen.queryByRole('heading', {
+        name: /Medicine X — Facility B — District Health Hub/i,
+      })
+    ).not.toBeInTheDocument();
+    expect(cellBtn).toHaveFocus();
   });
 
   it('filters by facility, risk level, and search query cleanly', async () => {

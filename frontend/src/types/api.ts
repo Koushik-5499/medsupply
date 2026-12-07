@@ -18,11 +18,7 @@ export type DecisionAction = 'approve' | 'reject';
 export type ProcurementUrgency = 'immediate' | 'soon' | 'planned';
 
 export type ExplainContextType =
-  | 'forecast'
-  | 'expiry'
-  | 'redistribution'
-  | 'procurement'
-  | 'network';
+  'forecast' | 'expiry' | 'redistribution' | 'procurement' | 'network';
 
 export type ExplainSource = 'ai' | 'rules';
 

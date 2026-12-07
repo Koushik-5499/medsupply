@@ -5,10 +5,7 @@ import { StatCard } from '../StatCard';
 import { CriticalRiskIcon, InventoryIcon, PredictionsIcon } from '../Icons';
 
 export type ExpiryActionCategory =
-  | 'Transfer'
-  | 'Prioritise use'
-  | 'Discount'
-  | 'Return';
+  'Transfer' | 'Prioritise use' | 'Discount' | 'Return';
 
 export function classifyExpiryAction(batch: ExpiryRiskBatch): ExpiryActionCategory {
   const lower = batch.suggested_action.toLowerCase();
@@ -21,12 +18,14 @@ export function classifyExpiryAction(batch: ExpiryRiskBatch): ExpiryActionCatego
   if (lower.includes('return')) {
     return 'Return';
   }
-  if (batch.days_to_expiry <= 10 || lower.includes('fefo') || lower.includes('priorit')) {
+  if (
+    batch.days_to_expiry <= 10 ||
+    lower.includes('fefo') ||
+    lower.includes('priorit')
+  ) {
     return 'Prioritise use';
   }
-  return batch.units_likely_to_expire >= batch.quantity * 0.5
-    ? 'Return'
-    : 'Discount';
+  return batch.units_likely_to_expire >= batch.quantity * 0.5 ? 'Return' : 'Discount';
 }
 
 const EXPIRY_COLUMNS: DataTableColumn<ExpiryRiskBatch>[] = [

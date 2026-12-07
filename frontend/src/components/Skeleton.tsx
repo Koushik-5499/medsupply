@@ -17,8 +17,7 @@ export function Skeleton({
   return (
     <div className="skeleton-group" role="status" aria-busy="true" aria-label={label}>
       {Array.from({ length: count }).map((_, idx) => {
-        const lineWidth =
-          count > 1 && idx === count - 1 && !circle ? '72%' : width;
+        const lineWidth = count > 1 && idx === count - 1 && !circle ? '72%' : width;
         return (
           <span
             key={idx}

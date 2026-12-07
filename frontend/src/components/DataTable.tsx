@@ -100,12 +100,7 @@ export function DataTable<T>({
   }
 
   return (
-    <div
-      className="data-table-wrapper"
-      role="region"
-      aria-label={caption}
-      tabIndex={0}
-    >
+    <div className="data-table-wrapper" role="region" aria-label={caption}>
       <table className="data-table">
         <caption className={hideCaption ? 'sr-only' : 'data-table-caption'}>
           <span>{caption}</span>
@@ -200,4 +195,3 @@ export function DataTable<T>({
     </div>
   );
 }
-

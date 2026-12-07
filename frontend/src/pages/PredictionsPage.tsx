@@ -159,7 +159,8 @@ export function PredictionsPage() {
   );
 
   const liveStatus = useMemo(() => {
-    if (isLoading) return `Loading stockout predictions and expiry intelligence for ${scenario}.`;
+    if (isLoading)
+      return `Loading stockout predictions and expiry intelligence for ${scenario}.`;
     if (error) return `Failed to load predictions: ${error.message}`;
     if (selectedForecast) {
       return `Opened consumption trend drawer for ${selectedForecast.medicine_name} at ${selectedForecast.facility_name}.`;
@@ -196,15 +197,12 @@ export function PredictionsPage() {
         <div>
           <h1 className="page-title">Predictive Stockout & Expiry Intelligence</h1>
           <p className="page-subtitle">
-            Urgency-ranked stockout forecasts and near-expiry batch mitigation across {scenario} scenario.
+            Urgency-ranked stockout forecasts and near-expiry batch mitigation across{' '}
+            {scenario} scenario.
           </p>
         </div>
 
-        <div
-          className="page-tablist"
-          role="tablist"
-          aria-label="Predictions views"
-        >
+        <div className="page-tablist" role="tablist" aria-label="Predictions views">
           <button
             id="tab-predictions"
             type="button"
@@ -232,7 +230,11 @@ export function PredictionsPage() {
 
       {isLoading || !data ? (
         <div className="panel-card">
-          <Skeleton lines={6} height="2rem" label="Loading predictions and expiry data" />
+          <Skeleton
+            lines={6}
+            height="2rem"
+            label="Loading predictions and expiry data"
+          />
         </div>
       ) : activeTab === 'predictions' ? (
         <div
@@ -262,11 +264,7 @@ export function PredictionsPage() {
           ) : null}
         </div>
       ) : (
-        <div
-          id="panel-expiry"
-          role="tabpanel"
-          aria-labelledby="tab-expiry"
-        >
+        <div id="panel-expiry" role="tabpanel" aria-labelledby="tab-expiry">
           <ExpiryTabPanel expiry={data.expiry} />
         </div>
       )}

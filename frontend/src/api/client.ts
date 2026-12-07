@@ -82,7 +82,9 @@ function resolveBaseUrl(): string {
   return String(raw).replace(/\/+$/, '');
 }
 
-function buildQuery(params?: Record<string, string | number | boolean | undefined>): string {
+function buildQuery(
+  params?: Record<string, string | number | boolean | undefined>
+): string {
   if (!params) return '';
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -185,7 +187,10 @@ export class MedSupplyApiClient {
     }
   }
 
-  private async runMock<T>(fn: () => T | Promise<T>, options?: RequestOptions): Promise<T> {
+  private async runMock<T>(
+    fn: () => T | Promise<T>,
+    options?: RequestOptions
+  ): Promise<T> {
     return this.runWithRetry(async (signal) => {
       if (this.mockLatencyMs > 0) {
         await sleep(this.mockLatencyMs, signal);
@@ -275,7 +280,11 @@ export class MedSupplyApiClient {
       return this.runMock(() => mockGetFacilities(scenario), options);
     }
     const query = buildQuery({ scenario });
-    return this.fetchJson<FacilitiesResponse>(`/api/facilities${query}`, { method: 'GET' }, options);
+    return this.fetchJson<FacilitiesResponse>(
+      `/api/facilities${query}`,
+      { method: 'GET' },
+      options
+    );
   }
 
   public getInventory(
@@ -286,7 +295,11 @@ export class MedSupplyApiClient {
       return this.runMock(() => mockGetInventory(params), options);
     }
     const query = buildQuery(params as Record<string, string | undefined>);
-    return this.fetchJson<InventoryResponse>(`/api/inventory${query}`, { method: 'GET' }, options);
+    return this.fetchJson<InventoryResponse>(
+      `/api/inventory${query}`,
+      { method: 'GET' },
+      options
+    );
   }
 
   public getForecast(
@@ -296,8 +309,14 @@ export class MedSupplyApiClient {
     if (this.useMock) {
       return this.runMock(() => mockGetForecast(params), options);
     }
-    const query = buildQuery(params as Record<string, string | number | boolean | undefined>);
-    return this.fetchJson<ForecastResponse>(`/api/forecast${query}`, { method: 'GET' }, options);
+    const query = buildQuery(
+      params as Record<string, string | number | boolean | undefined>
+    );
+    return this.fetchJson<ForecastResponse>(
+      `/api/forecast${query}`,
+      { method: 'GET' },
+      options
+    );
   }
 
   public getExpiry(
@@ -308,7 +327,11 @@ export class MedSupplyApiClient {
       return this.runMock(() => mockGetExpiry(params), options);
     }
     const query = buildQuery(params as Record<string, string | number | undefined>);
-    return this.fetchJson<ExpiryResponse>(`/api/expiry${query}`, { method: 'GET' }, options);
+    return this.fetchJson<ExpiryResponse>(
+      `/api/expiry${query}`,
+      { method: 'GET' },
+      options
+    );
   }
 
   public getRedistribution(

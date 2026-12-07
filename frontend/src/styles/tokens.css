@@ -2,10 +2,11 @@
 
 :root {
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-    Oxygen, Ubuntu, Cantarell, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco,
-    Consolas, monospace;
+  --font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu,
+    Cantarell, sans-serif;
+  --font-mono:
+    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Type Scale */
   --text-xs: 0.75rem;
@@ -85,7 +86,7 @@
   --risk-critical-bg: rgba(239, 68, 68, 0.18);
   --risk-critical-border: rgba(248, 113, 113, 0.55);
   --risk-critical-text: #fca5a5;
-  --risk-critical-solid: #ef4444;
+  --risk-critical-solid: #dc2626;
 
   --risk-high-bg: rgba(249, 115, 22, 0.18);
   --risk-high-border: rgba(251, 146, 60, 0.55);

@@ -38,19 +38,22 @@ export const NAV_ITEMS: NavItemConfig[] = [
   {
     path: '/redistribution',
     label: 'Redistribution',
-    description: 'Smart inter-facility transfer proposals with cold-chain and transit checks.',
+    description:
+      'Smart inter-facility transfer proposals with cold-chain and transit checks.',
     icon: RedistributionIcon,
   },
   {
     path: '/procurement',
     label: 'Procurement',
-    description: 'Lead-time aware supplier reorder points and purchase recommendations.',
+    description:
+      'Lead-time aware supplier reorder points and purchase recommendations.',
     icon: ProcurementIcon,
   },
   {
     path: '/ai-insights',
     label: 'AI Insights',
-    description: 'Decision intelligence explanations backed by backend Gemini AI and rules.',
+    description:
+      'Decision intelligence explanations backed by backend Gemini AI and rules.',
     icon: AiInsightsIcon,
   },
   {

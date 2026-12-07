@@ -3,11 +3,7 @@ import L from 'leaflet';
 import type { Facility, ForecastItem } from '../types';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { EmptyState } from './EmptyState';
-import {
-  CriticalRiskIcon,
-  LowRiskIcon,
-  MediumRiskIcon,
-} from './Icons';
+import { CriticalRiskIcon, LowRiskIcon, MediumRiskIcon } from './Icons';
 
 export type FacilitySupplyStatus = 'shortage' | 'surplus' | 'balanced';
 
@@ -27,25 +23,20 @@ export function classifyFacilityStatus(
   facility: Facility,
   forecasts: ForecastItem[]
 ): FacilityOverviewRow {
-  const facForecasts = forecasts.filter(
-    (f) => f.facility_id === facility.facility_id
-  );
+  const facForecasts = forecasts.filter((f) => f.facility_id === facility.facility_id);
   const shortageCount = facForecasts.filter(
     (f) => f.risk_level === 'critical' || f.risk_level === 'high'
   ).length;
   const coverValues = facForecasts
     .map((f) => f.days_to_stockout)
     .filter((d): d is number => d !== null);
-  const minDaysCover =
-    coverValues.length > 0 ? Math.min(...coverValues) : null;
+  const minDaysCover = coverValues.length > 0 ? Math.min(...coverValues) : null;
 
   let status: FacilitySupplyStatus = 'balanced';
   if (facility.critical_alerts > 0 || shortageCount > 0) {
     status = 'shortage';
   } else if (
-    facForecasts.some(
-      (f) => f.days_to_stockout !== null && f.days_to_stockout >= 45
-    ) ||
+    facForecasts.some((f) => f.days_to_stockout !== null && f.days_to_stockout >= 45) ||
     facility.total_stock_units >= 120
   ) {
     status = 'surplus';
@@ -180,6 +171,7 @@ export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
       map = L.map(container, {
         zoomControl: true,
         attributionControl: true,
+        keyboard: true,
       });
       mapInstanceRef.current = map;
 
@@ -225,6 +217,7 @@ export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
           icon,
           title: `${facility.name} (${statusLabel})`,
           alt: `${facility.name} (${statusLabel})`,
+          keyboard: true,
         })
           .bindPopup(popupHtml)
           .addTo(map);
@@ -278,7 +271,8 @@ export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
             Facility Inventory Overview
           </h2>
           <p className="panel-description">
-            Geographic status across facilities with popup summaries and table alternative.
+            Geographic status across facilities with popup summaries and table
+            alternative.
           </p>
         </div>
 

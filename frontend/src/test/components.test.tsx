@@ -81,15 +81,16 @@ describe('Reusable UI Components', () => {
         accent="critical"
       />
     );
-    expect(screen.getByRole('heading', { name: 'Critical Shortages' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Critical Shortages' })
+    ).toBeInTheDocument();
     expect(screen.getByText('5')).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
 
     rerender(<StatCard title="Critical Shortages" value={0} loading />);
-    expect(screen.getByRole('status', { name: 'Loading Critical Shortages' })).toHaveAttribute(
-      'aria-busy',
-      'true'
-    );
+    expect(
+      screen.getByRole('status', { name: 'Loading Critical Shortages' })
+    ).toHaveAttribute('aria-busy', 'true');
     expect(await axe(container)).toHaveNoViolations();
   });
 

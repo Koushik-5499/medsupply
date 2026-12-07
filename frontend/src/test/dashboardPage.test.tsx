@@ -101,12 +101,8 @@ describe('DashboardPage', () => {
 
     // Switch to table alternative for map
     fireEvent.click(screen.getByRole('button', { name: 'Table alternative' }));
-    expect(
-      screen.getByText('Facility Inventory Overview Table')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('cell', { name: /105 units/i })
-    ).toBeInTheDocument();
+    expect(screen.getByText('Facility Inventory Overview Table')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: /105 units/i })).toBeInTheDocument();
 
     // Verify top 3 AI recommendation cards and navigation links
     expect(screen.getByText('Prevent Stockout')).toBeInTheDocument();

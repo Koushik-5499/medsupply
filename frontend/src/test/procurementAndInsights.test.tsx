@@ -60,7 +60,9 @@ describe('AiInsightsPage', () => {
 
     // Disclaimer always visible
     expect(
-      screen.getByText(/final clinical, transfer, and procurement decision always belongs to authorised personnel/i)
+      screen.getByText(
+        /final clinical, transfer, and procurement decision always belongs to authorised personnel/i
+      )
     ).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Facility'), {

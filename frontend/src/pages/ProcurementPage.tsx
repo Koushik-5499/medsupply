@@ -8,11 +8,7 @@ import {
   StatCard,
   type DataTableColumn,
 } from '../components';
-import {
-  CriticalRiskIcon,
-  InventoryIcon,
-  ProcurementIcon,
-} from '../components/Icons';
+import { CriticalRiskIcon, InventoryIcon, ProcurementIcon } from '../components/Icons';
 import { useAppState } from '../context/AppStateContext';
 import type {
   ProcurementRecommendation,
@@ -103,10 +99,7 @@ const PROCUREMENT_COLUMNS: DataTableColumn<ProcurementRecommendation>[] = [
     sortable: true,
     sortValue: (r) => r.urgency,
     render: (r) => (
-      <RiskBadge
-        level={URGENCY_TO_RISK[r.urgency]}
-        label={URGENCY_LABEL[r.urgency]}
-      />
+      <RiskBadge level={URGENCY_TO_RISK[r.urgency]} label={URGENCY_LABEL[r.urgency]} />
     ),
   },
   {
@@ -118,9 +111,7 @@ const PROCUREMENT_COLUMNS: DataTableColumn<ProcurementRecommendation>[] = [
 
 export function ProcurementPage() {
   const { scenario } = useAppState();
-  const [urgencyFilter, setUrgencyFilter] = useState<'all' | ProcurementUrgency>(
-    'all'
-  );
+  const [urgencyFilter, setUrgencyFilter] = useState<'all' | ProcurementUrgency>('all');
 
   const { data, isLoading, error, retry } = useApiQuery<ProcurementResponse>(
     (signal) => apiClient.getProcurement({ scenario }, { signal }),
@@ -168,7 +159,8 @@ export function ProcurementPage() {
         <div>
           <h1 className="page-title">Intelligent Procurement Planning</h1>
           <p className="page-subtitle">
-            Reorder points, recommended quantities, order-by deadlines, and supplier lead times across {scenario} scenario.
+            Reorder points, recommended quantities, order-by deadlines, and supplier
+            lead times across {scenario} scenario.
           </p>
         </div>
 
@@ -206,9 +198,7 @@ export function ProcurementPage() {
           value={data?.summary.immediate_orders ?? 0}
           subtitle="At or below reorder point"
           icon={<CriticalRiskIcon />}
-          accent={
-            data && data.summary.immediate_orders > 0 ? 'critical' : 'low'
-          }
+          accent={data && data.summary.immediate_orders > 0 ? 'critical' : 'low'}
           loading={isLoading}
         />
         <StatCard

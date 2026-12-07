@@ -24,14 +24,16 @@ describe('RedistributionPage', () => {
   it('displays proposal cards, Pending authorised review labels, and 5 constraint checks', async () => {
     const { container } = renderRedistribution();
 
-    await screen.findByText(/Facility B — District Health Hub → Facility A — Primary Health Clinic/i);
+    await screen.findByText(
+      /Facility B — District Health Hub → Facility A — Primary Health Clinic/i
+    );
 
     const proposalCards = screen.getAllByRole('article');
     // 4 StatCards + 3 ProposalCards = 7 articles; check 3 proposal status pills
     expect(proposalCards.length).toBeGreaterThanOrEqual(7);
-    expect(
-      container.querySelectorAll('.proposal-status-pill--pending')
-    ).toHaveLength(3);
+    expect(container.querySelectorAll('.proposal-status-pill--pending')).toHaveLength(
+      3
+    );
 
     const firstCard = screen
       .getByRole('heading', {
@@ -46,8 +48,12 @@ describe('RedistributionPage', () => {
     // All 5 checklist items
     expect(within(firstCard).getByText('Donor keeps safety stock')).toBeInTheDocument();
     expect(within(firstCard).getByText('Arrives before stockout')).toBeInTheDocument();
-    expect(within(firstCard).getByText('Within transport capacity')).toBeInTheDocument();
-    expect(within(firstCard).getByText('Expiry still valid on arrival')).toBeInTheDocument();
+    expect(
+      within(firstCard).getByText('Within transport capacity')
+    ).toBeInTheDocument();
+    expect(
+      within(firstCard).getByText('Expiry still valid on arrival')
+    ).toBeInTheDocument();
     expect(within(firstCard).getByText('Cold-chain match')).toBeInTheDocument();
 
     expect(await axe(container)).toHaveNoViolations();
@@ -56,7 +62,9 @@ describe('RedistributionPage', () => {
   it('approves and rejects proposals via ConfirmDialog and announces decision in aria-live', async () => {
     const { container } = renderRedistribution();
 
-    await screen.findByText(/Facility B — District Health Hub → Facility A — Primary Health Clinic/i);
+    await screen.findByText(
+      /Facility B — District Health Hub → Facility A — Primary Health Clinic/i
+    );
 
     const firstCard = screen
       .getByRole('heading', {
@@ -71,7 +79,9 @@ describe('RedistributionPage', () => {
     });
     expect(approveDialog).toBeInTheDocument();
 
-    fireEvent.click(within(approveDialog).getByRole('button', { name: 'Confirm approval' }));
+    fireEvent.click(
+      within(approveDialog).getByRole('button', { name: 'Confirm approval' })
+    );
 
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(
@@ -91,7 +101,9 @@ describe('RedistributionPage', () => {
     const rejectDialog = screen.getByRole('dialog', {
       name: /Reject transfer RED-CHAL-003/i,
     });
-    fireEvent.click(within(rejectDialog).getByRole('button', { name: 'Confirm rejection' }));
+    fireEvent.click(
+      within(rejectDialog).getByRole('button', { name: 'Confirm rejection' })
+    );
 
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(

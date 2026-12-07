@@ -22,11 +22,7 @@ export function ErrorState({
       <p className="state-panel-description">{message}</p>
       {onRetry ? (
         <div className="state-panel-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onRetry}
-          >
+          <button type="button" className="btn btn-secondary" onClick={onRetry}>
             <RefreshIcon />
             <span>{retryLabel}</span>
           </button>

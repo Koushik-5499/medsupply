@@ -1,16 +1,8 @@
 import type { ReactNode } from 'react';
 import type { RiskLevel } from '../types';
-import {
-  CriticalRiskIcon,
-  HighRiskIcon,
-  LowRiskIcon,
-  MediumRiskIcon,
-} from './Icons';
+import { CriticalRiskIcon, HighRiskIcon, LowRiskIcon, MediumRiskIcon } from './Icons';
 
-const RISK_META: Record<
-  RiskLevel,
-  { label: string; icon: ReactNode }
-> = {
+const RISK_META: Record<RiskLevel, { label: string; icon: ReactNode }> = {
   critical: {
     label: 'Critical',
     icon: <CriticalRiskIcon />,

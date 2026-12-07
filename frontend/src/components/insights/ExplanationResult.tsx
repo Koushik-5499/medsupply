@@ -41,9 +41,7 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
           </div>
 
           <div className="panel-controls">
-            <span
-              className={`source-badge source-badge--${explanation.source}`}
-            >
+            <span className={`source-badge source-badge--${explanation.source}`}>
               <AiInsightsIcon />
               <span>{explanation.source === 'ai' ? 'AI' : 'Rules'}</span>
             </span>
@@ -104,9 +102,7 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
                           : 'Neutral'
                     }
                   />
-                  <span className="mono-code">
-                    {Math.round(factor.weight * 100)}%
-                  </span>
+                  <span className="mono-code">{Math.round(factor.weight * 100)}%</span>
                 </div>
               </li>
             ))}
