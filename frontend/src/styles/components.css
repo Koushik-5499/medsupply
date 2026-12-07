@@ -183,6 +183,18 @@
   background-color: var(--bg-surface-hover);
 }
 
+.data-table-row--clickable {
+  cursor: pointer;
+}
+
+.data-table-row--selected {
+  background-color: var(--brand-soft-bg);
+}
+
+.data-table-row--selected:hover {
+  background-color: var(--brand-soft-bg);
+}
+
 .data-table-sort-btn {
   display: inline-flex;
   align-items: center;
@@ -367,3 +379,4 @@
   gap: var(--space-3);
   margin-top: var(--space-2);
 }
+

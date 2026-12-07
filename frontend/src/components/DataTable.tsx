@@ -25,6 +25,8 @@ export interface DataTableProps<T> {
     key: string;
     direction: SortDirection;
   };
+  onRowClick?: (row: T) => void;
+  selectedRowKey?: string | null;
   emptyTitle?: string;
   emptyDescription?: string;
 }
@@ -60,6 +62,8 @@ export function DataTable<T>({
   rows,
   getRowKey,
   initialSort,
+  onRowClick,
+  selectedRowKey,
   emptyTitle = 'No matching records',
   emptyDescription = 'Adjust filters or select another scenario to display records.',
 }: DataTableProps<T>) {
@@ -157,28 +161,43 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody>
-          {sortedRows.map((row) => (
-            <tr key={getRowKey(row)}>
-              {columns.map((col) => {
-                const cellClass =
-                  col.align === 'right' ? 'data-table-align-right' : undefined;
-                if (col.isRowHeader) {
+          {sortedRows.map((row) => {
+            const rowKey = getRowKey(row);
+            const isSelected = selectedRowKey === rowKey;
+            const rowClasses = [
+              onRowClick ? 'data-table-row--clickable' : '',
+              isSelected ? 'data-table-row--selected' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <tr
+                key={rowKey}
+                className={rowClasses || undefined}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+              >
+                {columns.map((col) => {
+                  const cellClass =
+                    col.align === 'right' ? 'data-table-align-right' : undefined;
+                  if (col.isRowHeader) {
+                    return (
+                      <th key={col.key} scope="row" className={cellClass}>
+                        {col.render(row)}
+                      </th>
+                    );
+                  }
                   return (
-                    <th key={col.key} scope="row" className={cellClass}>
+                    <td key={col.key} className={cellClass}>
                       {col.render(row)}
-                    </th>
+                    </td>
                   );
-                }
-                return (
-                  <td key={col.key} className={cellClass}>
-                    {col.render(row)}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
+
