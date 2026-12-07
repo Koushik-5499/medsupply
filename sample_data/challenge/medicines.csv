@@ -1,0 +1,4 @@
+medicine_id,name,generic_name,category,unit,cold_chain_required,lead_time_days,unit_cost_usd
+MED-X,Medicine X,Amoxicillin 500mg Capsules,Antibiotic,tablets,false,7,0.45
+MED-Y,Medicine Y,Oral Rehydration Salts (ORS),Electrolyte,sachets,false,5,0.3
+MED-Z,Medicine Z,Paracetamol 500mg Tablets,Analgesic,tablets,false,6,0.15

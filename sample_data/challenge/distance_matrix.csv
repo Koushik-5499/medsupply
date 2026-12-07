@@ -1,0 +1,10 @@
+from_facility_id,to_facility_id,distance_km,transit_hours
+FAC-A,FAC-A,0.0,0.0
+FAC-A,FAC-B,45.9,1.5
+FAC-A,FAC-C,61.8,2.1
+FAC-B,FAC-A,45.9,1.5
+FAC-B,FAC-B,0.0,0.0
+FAC-B,FAC-C,78.0,2.6
+FAC-C,FAC-A,61.8,2.1
+FAC-C,FAC-B,78.0,2.6
+FAC-C,FAC-C,0.0,0.0

@@ -1,0 +1,13 @@
+medicine_id,name,generic_name,category,unit,cold_chain_required,lead_time_days,unit_cost_usd
+MED-01,Amoxicillin 500mg,Amoxicillin Trihydrate 500mg Capsules,Antibiotic,capsules,false,5,0.18
+MED-02,Oral Rehydration Salts (ORS),Glucose-Electrolyte ORS 20.5g Sachet,Electrolyte,sachets,false,4,0.25
+MED-03,Paracetamol 500mg,Acetaminophen 500mg Tablets,Analgesic,tablets,false,3,0.08
+MED-04,Metformin 500mg,Metformin Hydrochloride 500mg Tablets,Endocrine,tablets,false,7,0.14
+MED-05,Amlodipine 5mg,Amlodipine Besylate 5mg Tablets,Cardiovascular,tablets,false,7,0.16
+MED-06,Insulin Glargine 100 IU/mL,Insulin Glargine 100 IU/mL 10mL Vial (2-8C),Endocrine (Cold-Chain),vials,true,10,18.5
+MED-07,Artemether-Lumefantrine,Artemether 20mg / Lumefantrine 120mg Tablets,Antimalarial,blister_packs,false,6,1.4
+MED-08,Azithromycin 250mg,Azithromycin Dihydrate 250mg Tablets,Antibiotic,tablets,false,6,0.55
+MED-09,Ferrous Sulfate + Folic Acid,Ferrous Sulfate 200mg + Folic Acid 0.4mg,Maternal Health,tablets,false,5,0.1
+MED-10,Salbutamol 100mcg Inhaler,Albuterol Sulfate 100mcg/dose MDI,Respiratory,inhalers,false,12,3.8
+MED-11,Ceftriaxone 1g Injection,Ceftriaxone Sodium 1g Powder Vial,Antibiotic (Injectable),vials,false,8,2.6
+MED-12,Zinc Sulfate 20mg,Zinc Sulfate 20mg Dispersible Tablets,Pediatric,tablets,false,4,0.12

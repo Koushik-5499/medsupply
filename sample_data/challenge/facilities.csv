@@ -1,0 +1,4 @@
+facility_id,name,facility_type,region,lat,lng,cold_chain,storage_capacity_units
+FAC-A,Facility A — Primary Health Clinic,clinic,North Sector,12.9716,77.5946,false,500
+FAC-B,Facility B — District Health Hub,health_center,Central Sector,13.245,77.785,true,1200
+FAC-C,Facility C — Sub-District Clinic,clinic,South Sector,12.712,77.965,false,800

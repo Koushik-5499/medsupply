@@ -1,0 +1,6 @@
+facility_id,name,facility_type,region,lat,lng,cold_chain,storage_capacity_units
+FAC-01,District General Hospital,hospital,Central District,12.9716,77.5946,true,5000
+FAC-02,North Valley Health Center,health_center,North Valley,13.215,77.648,true,2200
+FAC-03,East Ridge Rural Clinic,clinic,East Ridge,13.028,77.982,false,900
+FAC-04,South Plains Community Clinic,clinic,South Plains,12.694,77.542,false,850
+FAC-05,West River Sub-District Hub,health_center,West River,12.935,77.265,true,2000
