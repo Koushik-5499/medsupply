@@ -315,6 +315,71 @@ describe('MedSupplyApiClient (HTTP fetch mode & retries)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('sends configured X-API-Key and X-Role headers on HTTP requests', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'REDIST-001',
+          status: 'approved',
+          decided_at: '2026-12-07T08:00:00Z',
+          decided_by: 'pharmacist',
+          note: null,
+          inventory_updated: true,
+          proposal: {
+            id: 'REDIST-001',
+            from_facility: 'FAC-B',
+            from_facility_name: 'Facility B',
+            to_facility: 'FAC-A',
+            to_facility_name: 'Facility A',
+            medicine: 'MED-X',
+            medicine_name: 'Medicine X',
+            batch_id: 'BAT-BX-01',
+            quantity: 19,
+            distance_km: 45.9,
+            transit_hours: 1.5,
+            expiry_benefit: 14,
+            expiry_benefit_summary: 'Saves 14 units',
+            cold_chain_required: false,
+            cold_chain_verified: true,
+            status: 'approved',
+            priority_score: 120,
+            reasons: [],
+            created_at: '2026-12-07T08:00:00Z',
+            decided_at: '2026-12-07T08:05:00Z',
+            decision_note: null,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const httpClient = new MedSupplyApiClient({
+        useMock: false,
+        baseUrl: 'http://localhost:8000',
+        apiKey: 'demo-low-priv-key',
+        userRole: 'pharmacist',
+        retries: 0,
+      });
+
+      await httpClient.decideRedistribution(
+        'REDIST-001',
+        { decision: 'approve' },
+        'challenge',
+        { roleOverride: 'viewer' }
+      );
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const init = fetchMock.mock.calls[0]?.[1];
+      const headers = new Headers(init?.headers);
+      expect(headers.get('X-API-Key')).toBe('demo-low-priv-key');
+      expect(headers.get('X-Role')).toBe('viewer');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('useApiQuery', () => {

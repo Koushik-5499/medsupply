@@ -39,19 +39,27 @@ _To be documented once the backend API, simulated data pipeline, and frontend da
 
 ## Setup
 
-1. **Backend (`backend/`):**
+1. **Backend (`backend/`, port `:8000`):**
    ```bash
    cd backend
    python3 -m venv .venv
    .venv/bin/pip install -r requirements.txt
-   cp .env.example .env  # optional; leave secrets out of git
-   .venv/bin/uvicorn app.main:app --reload --port 8000
+   cp .env.example .env  # optional local config; never commit .env or secrets
+   # Export GEMINI_API_KEY in your shell for live AI explanations (rules fallback activates if unset)
+   GEMINI_API_KEY="<your-gemini-api-key>" .venv/bin/uvicorn app.main:app --reload --port 8000
    ```
-2. **Frontend (`frontend/`):**
+2. **Frontend (`frontend/`, port `:5173`):**
    ```bash
    cd frontend
    npm install
+   cp .env.example .env  # defaults VITE_USE_MOCK=false, VITE_API_BASE_URL=http://localhost:8000
    npm run dev
+   ```
+   > **Security note on Vite env vars:** Any `VITE_*` variable (`VITE_API_KEY`, `VITE_USER_ROLE`) is compiled into client-side JavaScript and visible in the browser. Use only a low-privilege demo key when `API_SHARED_SECRET` is enabled, and keep `GEMINI_API_KEY` strictly on the backend.
+3. **Run both together from repo root:**
+   ```bash
+   GEMINI_API_KEY="<your-gemini-api-key>" make dev
+   # or: GEMINI_API_KEY="<your-gemini-api-key>" bash scripts/run-dev.sh
    ```
 
 ## Testing

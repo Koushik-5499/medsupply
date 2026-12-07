@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { apiClient, type ClientUserRole } from '../api';
 import type { ScenarioId } from '../types';
 
 export type ThemeMode = 'dark' | 'light';
@@ -17,6 +18,10 @@ interface AppStateContextValue {
   toggleTheme: () => void;
   scenario: ScenarioId;
   setScenario: (scenario: ScenarioId) => void;
+  hasUploadedScenario: boolean;
+  markUploadedScenario: () => void;
+  userRole: ClientUserRole;
+  setUserRole: (role: ClientUserRole) => void;
 }
 
 const THEME_STORAGE_KEY = 'medsupply_theme';
@@ -50,7 +55,13 @@ export function AppStateProvider({
   const [theme, setThemeState] = useState<ThemeMode>(
     () => initialTheme ?? readInitialTheme()
   );
-  const [scenario, setScenario] = useState<ScenarioId>(initialScenario);
+  const [scenario, setScenarioState] = useState<ScenarioId>(initialScenario);
+  const [hasUploadedScenario, setHasUploadedScenario] = useState<boolean>(
+    initialScenario === 'uploaded'
+  );
+  const [userRole, setUserRoleState] = useState<ClientUserRole>(() =>
+    apiClient.getDefaultRole()
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -60,6 +71,36 @@ export function AppStateProvider({
       // Ignore storage write restrictions
     }
   }, [theme]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiClient
+      .getHealth({ signal: controller.signal })
+      .then((health) => {
+        if (health.available_scenarios.includes('uploaded')) {
+          setHasUploadedScenario(true);
+        }
+      })
+      .catch(() => {
+        // Ignore startup probe failure when offline; pages render ErrorState with Retry.
+      });
+    return () => controller.abort();
+  }, []);
+
+  const setScenario = useCallback((next: ScenarioId) => {
+    if (next === 'uploaded') {
+      setHasUploadedScenario(true);
+    }
+    setScenarioState(next);
+  }, []);
+
+  const markUploadedScenario = useCallback(() => {
+    setHasUploadedScenario(true);
+  }, []);
+
+  const setUserRole = useCallback((next: ClientUserRole) => {
+    setUserRoleState(next);
+  }, []);
 
   const setTheme = useCallback((next: ThemeMode) => {
     setThemeState(next);
@@ -76,8 +117,22 @@ export function AppStateProvider({
       toggleTheme,
       scenario,
       setScenario,
+      hasUploadedScenario,
+      markUploadedScenario,
+      userRole,
+      setUserRole,
     }),
-    [theme, setTheme, toggleTheme, scenario]
+    [
+      theme,
+      setTheme,
+      toggleTheme,
+      scenario,
+      setScenario,
+      hasUploadedScenario,
+      markUploadedScenario,
+      userRole,
+      setUserRole,
+    ]
   );
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

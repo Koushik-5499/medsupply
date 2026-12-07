@@ -116,7 +116,7 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
           <ul className="proposal-reasons" style={{ paddingLeft: '1.1rem' }}>
             {explanation.affected_facilities.map((fac) => (
               <li key={fac.facility_id}>
-                <strong>{fac.facility_name}</strong> ({fac.role.replace('_', ' ')}):{' '}
+                <strong>{fac.facility_name}</strong> ({fac.role.replaceAll('_', ' ')}):{' '}
                 {fac.impact}
               </li>
             ))}
@@ -136,7 +136,7 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
                 <div>
                   <div className="recommendation-card-top">
                     <span className="recommendation-category">
-                      {action.action_type.replace('_', ' ')}
+                      {action.action_type.replaceAll('_', ' ')}
                     </span>
                     <RiskBadge
                       level={

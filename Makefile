@@ -1,4 +1,7 @@
-.PHONY: test test-backend test-frontend coverage lint
+.PHONY: dev test test-backend test-frontend coverage lint
+
+dev:
+	bash scripts/run-dev.sh
 
 test: test-backend test-frontend
 

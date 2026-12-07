@@ -15,6 +15,7 @@ import type {
   ProcurementResponse,
   ProcurementUrgency,
   RiskLevel,
+  SkippedProcurement,
 } from '../types';
 
 const URGENCY_TO_RISK: Record<ProcurementUrgency, RiskLevel> = {
@@ -106,6 +107,47 @@ const PROCUREMENT_COLUMNS: DataTableColumn<ProcurementRecommendation>[] = [
     key: 'notes',
     header: 'Why',
     render: (r) => r.notes,
+  },
+];
+
+const SKIPPED_COLUMNS: DataTableColumn<SkippedProcurement>[] = [
+  {
+    key: 'facility',
+    header: 'Facility',
+    isRowHeader: true,
+    sortable: true,
+    sortValue: (s) => s.facility_name,
+    render: (s) => s.facility_name,
+  },
+  {
+    key: 'medicine',
+    header: 'Medicine',
+    sortable: true,
+    sortValue: (s) => s.medicine_name,
+    render: (s) => s.medicine_name,
+  },
+  {
+    key: 'current_stock',
+    header: 'Current Stock',
+    align: 'right',
+    render: (s) => `${s.current_stock} units`,
+  },
+  {
+    key: 'incoming_transfer_units',
+    header: 'Pending Incoming',
+    align: 'right',
+    render: (s) => `+${s.incoming_transfer_units} units`,
+  },
+  {
+    key: 'reorder_point',
+    header: 'Reorder Point',
+    align: 'right',
+    render: (s) => `${s.reorder_point} units`,
+  },
+  {
+    key: 'reason',
+    header: 'Why Order Was Skipped',
+    render: (s) => s.reason,
   },
 ];
 
@@ -226,16 +268,32 @@ export function ProcurementPage() {
           <Skeleton lines={5} height="2rem" label="Loading procurement table" />
         </div>
       ) : (
-        <DataTable
-          caption="Supplier Reorder Recommendations"
-          captionSubtitle="Calculated from historical demand, supplier lead times, and a 7-day safety stock buffer"
-          columns={PROCUREMENT_COLUMNS}
-          rows={filteredRows}
-          getRowKey={(r) => r.id}
-          initialSort={{ key: 'order_by_date', direction: 'asc' }}
-          emptyTitle="No reorder recommendations match this urgency"
-          emptyDescription="Switch the urgency filter or scenario to view other procurement lines."
-        />
+        <>
+          <DataTable
+            caption="Supplier Reorder Recommendations"
+            captionSubtitle="Calculated from EWMA consumption trends, supplier lead times, and safety stock buffers"
+            columns={PROCUREMENT_COLUMNS}
+            rows={filteredRows}
+            getRowKey={(r) => r.id}
+            initialSort={{ key: 'order_by_date', direction: 'asc' }}
+            emptyTitle="No reorder recommendations match this urgency"
+            emptyDescription={
+              data?.skipped_recommendations?.length
+                ? 'Incoming peer redistribution transfers currently cover all urgent shortfalls (see deferred items below).'
+                : 'Switch the urgency filter or scenario to view other procurement lines.'
+            }
+          />
+
+          {data?.skipped_recommendations && data.skipped_recommendations.length > 0 ? (
+            <DataTable
+              caption="Orders Covered by Pending Redistribution Transfers"
+              captionSubtitle="Supplier orders automatically skipped where peer transfers already lift effective stock above the reorder point"
+              columns={SKIPPED_COLUMNS}
+              rows={data.skipped_recommendations}
+              getRowKey={(s) => `${s.facility_id}::${s.medicine_id}`}
+            />
+          ) : null}
+        </>
       )}
     </div>
   );

@@ -56,9 +56,13 @@ export class ApiClientError extends Error {
   }
 }
 
+export type ClientUserRole = 'viewer' | 'pharmacist';
+
 export interface ApiClientConfig {
   useMock?: boolean;
   baseUrl?: string;
+  apiKey?: string;
+  userRole?: ClientUserRole;
   retries?: number;
   retryDelayMs?: number;
   timeoutMs?: number;
@@ -67,19 +71,29 @@ export interface ApiClientConfig {
 
 export interface RequestOptions {
   signal?: AbortSignal;
+  roleOverride?: ClientUserRole;
 }
 
 function resolveUseMock(): boolean {
   const flag = import.meta.env.VITE_USE_MOCK;
-  if (flag === undefined || flag === '') {
-    return true;
-  }
-  return String(flag).toLowerCase() !== 'false';
+  return String(flag ?? 'false').toLowerCase() === 'true';
 }
 
 function resolveBaseUrl(): string {
-  const raw = import.meta.env.VITE_API_BASE_URL ?? '';
-  return String(raw).replace(/\/+$/, '');
+  const raw = import.meta.env.VITE_API_BASE_URL;
+  const normalized = String(raw ?? 'http://localhost:8000').trim();
+  return (normalized || 'http://localhost:8000').replace(/\/+$/, '');
+}
+
+function resolveApiKey(): string {
+  return String(import.meta.env.VITE_API_KEY ?? '').trim();
+}
+
+function resolveUserRole(): ClientUserRole {
+  const raw = String(import.meta.env.VITE_USER_ROLE ?? 'pharmacist')
+    .trim()
+    .toLowerCase();
+  return raw === 'viewer' ? 'viewer' : 'pharmacist';
 }
 
 function buildQuery(
@@ -141,6 +155,8 @@ function normalizeError(err: unknown): ApiClientError {
 export class MedSupplyApiClient {
   private readonly useMock: boolean;
   private readonly baseUrl: string;
+  private readonly apiKey: string;
+  private readonly userRole: ClientUserRole;
   private readonly retries: number;
   private readonly retryDelayMs: number;
   private readonly timeoutMs: number;
@@ -149,10 +165,20 @@ export class MedSupplyApiClient {
   constructor(config: ApiClientConfig = {}) {
     this.useMock = config.useMock ?? resolveUseMock();
     this.baseUrl = (config.baseUrl ?? resolveBaseUrl()).replace(/\/+$/, '');
+    this.apiKey = (config.apiKey ?? resolveApiKey()).trim();
+    this.userRole = config.userRole ?? resolveUserRole();
     this.retries = config.retries ?? 2;
     this.retryDelayMs = config.retryDelayMs ?? 250;
     this.timeoutMs = config.timeoutMs ?? 10_000;
     this.mockLatencyMs = config.mockLatencyMs ?? 0;
+  }
+
+  public getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  public getDefaultRole(): ClientUserRole {
+    return this.userRole;
   }
 
   public isMockMode(): boolean {
@@ -217,6 +243,10 @@ export class MedSupplyApiClient {
         const headers = new Headers(init.headers);
         if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
           headers.set('Content-Type', 'application/json');
+        }
+        // Any VITE_API_KEY value is public in the browser bundle; use only a low-privilege demo key.
+        if (this.apiKey && !headers.has('X-API-Key')) {
+          headers.set('X-API-Key', this.apiKey);
         }
 
         const response = await fetch(`${this.baseUrl}${path}`, {
@@ -359,12 +389,13 @@ export class MedSupplyApiClient {
       return this.runMock(() => mockDecideRedistribution(id, body, scenario), options);
     }
     const query = buildQuery({ scenario });
+    const role = options?.roleOverride ?? this.userRole;
     return this.fetchJson<RedistributionDecisionResponse>(
       `/api/redistribution/${encodeURIComponent(id)}/decision${query}`,
       {
         method: 'POST',
         headers: {
-          'X-Role': 'pharmacist',
+          'X-Role': role,
         },
         body: JSON.stringify(body),
       },

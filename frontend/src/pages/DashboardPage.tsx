@@ -103,6 +103,20 @@ function buildTopRecommendations(data: DashboardBundle): TopRecommendation[] {
       to: '/procurement',
       linkLabel: 'Open procurement',
     });
+  } else if (
+    data.procurement.skipped_recommendations &&
+    data.procurement.skipped_recommendations.length > 0
+  ) {
+    const firstSkip = data.procurement.skipped_recommendations[0];
+    actions.push({
+      id: 'rec-procure',
+      category: 'Procure',
+      riskLevel: 'low',
+      title: `Supplier order deferred for ${firstSkip.medicine_name} at ${firstSkip.facility_id}`,
+      reason: firstSkip.reason,
+      to: '/procurement',
+      linkLabel: 'View procurement plan',
+    });
   }
 
   return actions;

@@ -17,7 +17,8 @@ const SCENARIO_OPTIONS: Array<{ id: ScenarioId; label: string }> = [
 ];
 
 export function AppShell() {
-  const { theme, toggleTheme, scenario, setScenario } = useAppState();
+  const { theme, toggleTheme, scenario, setScenario, hasUploadedScenario } =
+    useAppState();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -151,7 +152,7 @@ export function AppShell() {
               role="group"
               aria-label="Scenario switcher"
             >
-              {(scenario === 'uploaded'
+              {(hasUploadedScenario || scenario === 'uploaded'
                 ? [
                     ...SCENARIO_OPTIONS,
                     { id: 'uploaded' as const, label: 'Uploaded CSV' },

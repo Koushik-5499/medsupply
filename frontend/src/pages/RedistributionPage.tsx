@@ -31,7 +31,7 @@ interface RedistributionBundle {
 }
 
 export function RedistributionPage() {
-  const { scenario } = useAppState();
+  const { scenario, userRole } = useAppState();
   const [statusFilter, setStatusFilter] = useState<'all' | ProposalStatus>('all');
   const [refreshNonce, setRefreshNonce] = useState(0);
 
@@ -79,7 +79,8 @@ export function RedistributionPage() {
               ? 'Approved by authorised coordinator'
               : 'Rejected during review',
         },
-        scenario
+        scenario,
+        { roleOverride: userRole }
       );
       setDecisionMessage(
         `Transfer proposal ${res.id} (${proposal.quantity} units of ${proposal.medicine_name}, ${proposal.from_facility} to ${proposal.to_facility}) has been ${res.status}.`
@@ -214,12 +215,16 @@ export function RedistributionPage() {
             <ProposalCard
               key={proposal.id}
               proposal={proposal}
-              constraints={evaluateProposalConstraints(
-                proposal,
-                data.facilities.facilities,
-                data.inventory.items,
-                data.forecast.forecasts
-              )}
+              constraints={
+                proposal.constraint_checks && proposal.constraint_checks.length > 0
+                  ? proposal.constraint_checks
+                  : evaluateProposalConstraints(
+                      proposal,
+                      data.facilities.facilities,
+                      data.inventory.items,
+                      data.forecast.forecasts
+                    )
+              }
               onRequestDecision={(prop, decision) =>
                 setPendingAction({ proposal: prop, decision })
               }
