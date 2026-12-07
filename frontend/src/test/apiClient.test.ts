@@ -370,6 +370,14 @@ describe('MedSupplyApiClient (HTTP fetch mode & retries)', () => {
     }
   });
 
+  it('supports empty/same-origin baseUrl values without falling back to localhost', () => {
+    const emptyClient = new MedSupplyApiClient({ useMock: false, baseUrl: '' });
+    expect(emptyClient.getBaseUrl()).toBe('');
+
+    const slashClient = new MedSupplyApiClient({ useMock: false, baseUrl: '/' });
+    expect(slashClient.getBaseUrl()).toBe('');
+  });
+
   it('sends configured X-API-Key and X-Role headers on HTTP requests', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(

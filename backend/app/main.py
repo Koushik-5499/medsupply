@@ -1,8 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.routes import (
@@ -16,7 +19,7 @@ from app.api.routes import (
     redistribution,
 )
 from app.core.config import Settings, get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import AppError, register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.security import SecurityHeadersMiddleware, configure_limiter
 from app.data.repository import InMemorySupplyRepository
@@ -94,7 +97,35 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     app.include_router(procurement.router, prefix="/api")
     app.include_router(explain.router, prefix="/api")
 
+    dist_dir = settings.resolved_frontend_dist_dir
+    if dist_dir is not None:
+        _mount_spa_frontend(app, dist_dir)
+
     return app
+
+
+def _mount_spa_frontend(app: FastAPI, dist_dir: Path) -> None:
+    """Serve built Vite SPA assets and client-side routes for single-origin hosting."""
+    resolved_root = dist_dir.resolve()
+    assets_dir = resolved_root / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="spa-assets")
+
+    index_file = resolved_root / "index.html"
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise AppError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                code="RESOURCE_NOT_FOUND",
+                message="Requested API endpoint was not found.",
+            )
+        if full_path:
+            candidate = (resolved_root / full_path).resolve()
+            if candidate.is_relative_to(resolved_root) and candidate.is_file():
+                return FileResponse(candidate)
+        return FileResponse(index_file)
 
 
 app = create_app()

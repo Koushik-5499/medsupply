@@ -63,6 +63,19 @@ MedSupply combines deterministic operational analytics on a FastAPI backend with
    GEMINI_API_KEY="<your-gemini-api-key>" make dev
    # or: GEMINI_API_KEY="<your-gemini-api-key>" bash scripts/run-dev.sh
    ```
+4. **Deploy as a Single-Origin Container on Google Cloud Run (with Secret Manager):**
+   ```bash
+   # Store the Gemini key strictly in Google Cloud Secret Manager (never commit or bake into Dockerfile)
+   printf '%s' "<your-gemini-api-key>" | gcloud secrets create gemini-api-key --data-file=-
+
+   # Build and deploy from the root Dockerfile (hosts built React SPA + FastAPI /api/* on port 8080)
+   gcloud run deploy medsupply \
+     --source . \
+     --region us-central1 \
+     --allow-unauthenticated \
+     --set-secrets GEMINI_API_KEY=gemini-api-key:latest \
+     --set-env-vars ALLOWED_ORIGINS=https://<your-cloud-run-service-url>
+   ```
 
 ## Testing
 

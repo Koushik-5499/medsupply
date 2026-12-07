@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const BACKEND_ORIGIN = 'http://127.0.0.1:18000';
-const FRONTEND_ORIGIN = 'http://127.0.0.1:15173';
+const externalTarget = process.env.E2E_TARGET_URL?.replace(/\/+$/, '');
+const BACKEND_ORIGIN = externalTarget ?? 'http://127.0.0.1:18000';
+const FRONTEND_ORIGIN = externalTarget ?? 'http://127.0.0.1:15173';
 
 interface RuntimeTracker {
   consoleErrors: string[];

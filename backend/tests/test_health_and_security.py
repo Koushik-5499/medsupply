@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -76,3 +77,40 @@ def test_secret_redaction_in_logger(caplog) -> None:
 
     assert "secret-xyz-123" not in caplog.text
     assert "[REDACTED]" in caplog.text
+
+
+def test_single_origin_spa_serving_and_path_traversal_protection(tmp_path: Path) -> None:
+    dist_dir = tmp_path / "dist"
+    assets_dir = dist_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<html><body>MedSupply SPA</body></html>", encoding="utf-8")
+    (assets_dir / "app-123.js").write_text("console.log('ok');", encoding="utf-8")
+    (tmp_path / "outside.txt").write_text("do not leak", encoding="utf-8")
+
+    app = create_app(Settings(_env_file=None, frontend_dist_dir=dist_dir))
+    with TestClient(app) as spa_client:
+        root_res = spa_client.get("/")
+        assert root_res.status_code == 200
+        assert "MedSupply SPA" in root_res.text
+        assert "script-src 'self'" in root_res.headers["content-security-policy"]
+        assert root_res.headers["cache-control"] == "no-cache"
+
+        # Client-side route falls back cleanly to index.html
+        route_res = spa_client.get("/redistribution")
+        assert route_res.status_code == 200
+        assert "MedSupply SPA" in route_res.text
+
+        # Static asset receives immutable cache header
+        asset_res = spa_client.get("/assets/app-123.js")
+        assert asset_res.status_code == 200
+        assert "immutable" in asset_res.headers["cache-control"]
+
+        # Unknown /api/* routes return JSON 404 (never index.html) and keep strict API CSP
+        api_404 = spa_client.get("/api/does-not-exist")
+        assert api_404.status_code == 404
+        assert api_404.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+        assert "default-src 'none'" in api_404.headers["content-security-policy"]
+
+        # Traversal attempts cannot escape dist_dir
+        traversal = spa_client.get("/../outside.txt")
+        assert "do not leak" not in traversal.text

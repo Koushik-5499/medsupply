@@ -31,7 +31,11 @@ export function SettingsPage() {
         <StatCard
           title="API Data Source"
           value={isMock ? 'Mock Fixtures' : 'Live FastAPI'}
-          subtitle={isMock ? 'Offline browser mock store' : apiClient.getBaseUrl()}
+          subtitle={
+            isMock
+              ? 'Offline browser mock store'
+              : apiClient.getBaseUrl() || 'Same-origin (/api)'
+          }
           icon={<SettingsIcon />}
           accent={isMock ? 'medium' : 'low'}
           loading={false}

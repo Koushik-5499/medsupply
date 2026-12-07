@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     default_scenario: Literal["challenge", "extended"] = "challenge"
     sample_data_dir: Path = Field(default_factory=_default_sample_data_dir)
+    frontend_dist_dir: Path | None = None
     max_upload_bytes: int = 1024 * 1024
     max_upload_rows: int = 5000
     risk_critical_days: float = 4.0
@@ -76,6 +77,14 @@ class Settings(BaseSettings):
     def has_shared_secret(self) -> bool:
         """Return True when API shared-secret enforcement is enabled."""
         return bool(self.api_shared_secret.get_secret_value().strip())
+
+    @property
+    def resolved_frontend_dist_dir(self) -> Path | None:
+        """Return built frontend dist directory when present for single-origin hosting."""
+        if self.frontend_dist_dir is not None:
+            return self.frontend_dist_dir if (self.frontend_dist_dir / "index.html").is_file() else None
+        candidate = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+        return candidate if (candidate / "index.html").is_file() else None
 
 
 @lru_cache(maxsize=1)

@@ -78,8 +78,14 @@ function resolveUseMock(): boolean {
 
 function resolveBaseUrl(): string {
   const raw = import.meta.env.VITE_API_BASE_URL;
-  const normalized = String(raw ?? 'http://localhost:8000').trim();
-  return (normalized || 'http://localhost:8000').replace(/\/+$/, '');
+  if (raw === undefined) {
+    return 'http://localhost:8000';
+  }
+  const normalized = String(raw).trim();
+  if (normalized === '' || normalized === '/' || normalized === 'same-origin') {
+    return '';
+  }
+  return normalized.replace(/\/+$/, '');
 }
 
 function resolveApiKey(): string {
