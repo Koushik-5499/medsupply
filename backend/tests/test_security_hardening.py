@@ -39,6 +39,9 @@ def test_security_headers_including_api_csp(client: TestClient) -> None:
     assert res.status_code == 200
     assert res.headers["x-content-type-options"] == "nosniff"
     assert res.headers["x-frame-options"] == "DENY"
+    assert res.headers["strict-transport-security"].startswith("max-age=63072000")
+    assert res.headers["cross-origin-opener-policy"] == "same-origin"
+    assert res.headers["x-permitted-cross-domain-policies"] == "none"
     assert res.headers["referrer-policy"] == "no-referrer"
     assert res.headers["cache-control"] == "no-store"
     assert "default-src 'none'" in res.headers["content-security-policy"]
@@ -156,6 +159,44 @@ def test_stricter_rate_limits_on_explain_and_upload() -> None:
         )
         assert blocked_upload.status_code == 429
         assert blocked_upload.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
+
+
+def test_decision_rate_limit_and_control_char_sanitization() -> None:
+    app = create_app(
+        Settings(
+            _env_file=None,
+            decision_rate_limit="2/minute",
+        )
+    )
+    with TestClient(app) as client:
+        ok1 = client.post(
+            "/api/redistribution/REDIST-001/decision?scenario=challenge",
+            headers={"X-Role": "pharmacist"},
+            json={
+                "decision": "approve",
+                "decided_by": "chief\x00\npharm",
+                "note": "Urgent\x07\x1b restock",
+            },
+        )
+        assert ok1.status_code == 200
+        body1 = ok1.json()
+        assert "\x00" not in body1["decided_by"]
+        assert "\x07" not in body1["note"]
+
+        ok2 = client.post(
+            "/api/redistribution/REDIST-002/decision?scenario=challenge",
+            headers={"X-Role": "pharmacist"},
+            json={"decision": "reject"},
+        )
+        assert ok2.status_code == 200
+
+        blocked = client.post(
+            "/api/redistribution/REDIST-003/decision?scenario=challenge",
+            headers={"X-Role": "pharmacist"},
+            json={"decision": "reject"},
+        )
+        assert blocked.status_code == 429
+        assert blocked.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
 
 
 def test_unknown_fields_and_invalid_query_params_rejected(client: TestClient) -> None:

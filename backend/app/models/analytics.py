@@ -1,6 +1,7 @@
+import re
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.models.common import (
     ConsumptionTrend,
@@ -139,10 +140,24 @@ class RedistributionResponse(ContractModel):
     audit_log: list[DecisionAuditEntry] = Field(default_factory=list)
 
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+")
+
+
+def _strip_control_chars(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _CONTROL_CHARS_RE.sub(" ", value).strip()
+
+
 class RedistributionDecisionRequest(ContractModel):
     decision: DecisionAction
     decided_by: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=400)
+
+    @field_validator("decided_by", "note")
+    @classmethod
+    def sanitize_decision_text(_cls, value: str | None) -> str | None:
+        return _strip_control_chars(value)
 
 
 class RedistributionDecisionResponse(ContractModel):
@@ -211,6 +226,11 @@ class ExplainRequest(ContractModel):
     medicine_id: str | None = Field(default=None, max_length=64)
     batch_id: str | None = Field(default=None, max_length=64)
     question: str | None = Field(default=None, max_length=500)
+
+    @field_validator("question")
+    @classmethod
+    def sanitize_question(_cls, value: str | None) -> str | None:
+        return _strip_control_chars(value)
 
 
 class AffectedFacility(ContractModel):

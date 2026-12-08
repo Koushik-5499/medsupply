@@ -1,4 +1,5 @@
 import hmac
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
@@ -13,6 +14,7 @@ from app.core.exceptions import AppError
 
 UserRole = Literal["viewer", "pharmacist"]
 _ALLOWED_ROLES: frozenset[str] = frozenset({"viewer", "pharmacist"})
+_security_logger = logging.getLogger("medsupply.security")
 
 limiter = Limiter(key_func=get_remote_address, default_limits=["100/minute"])
 
@@ -20,6 +22,7 @@ _RATE_LIMITS: dict[str, str] = {
     "default": "100/minute",
     "explain": "12/minute",
     "upload": "6/minute",
+    "decision": "30/minute",
 }
 
 
@@ -33,11 +36,17 @@ def upload_rate_limit() -> str:
     return _RATE_LIMITS["upload"]
 
 
+def decision_rate_limit() -> str:
+    """Dynamic rate-limit string for /api/redistribution/*/decision."""
+    return _RATE_LIMITS["decision"]
+
+
 def configure_limiter(settings: Settings) -> Limiter:
     """Configure global and per-route slowapi limits and reset in-memory counters."""
     _RATE_LIMITS["default"] = settings.rate_limit
     _RATE_LIMITS["explain"] = settings.explain_rate_limit
     _RATE_LIMITS["upload"] = settings.upload_rate_limit
+    _RATE_LIMITS["decision"] = settings.decision_rate_limit
     limiter.reset()
     limiter._default_limits = [
         LimitGroup(
@@ -78,6 +87,11 @@ async def verify_api_secret(
     candidate = (x_api_key or x_api_secret or bearer_token or "").strip()
 
     if not candidate or not hmac.compare_digest(candidate, expected):
+        _security_logger.warning(
+            "Rejected unauthenticated API request (path=%s, client=%s)",
+            request.url.path,
+            get_remote_address(request),
+        )
         raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
             code="UNAUTHORIZED",
@@ -86,6 +100,7 @@ async def verify_api_secret(
 
 
 async def require_pharmacist_role(
+    request: Request,
     x_role: str | None = Header(default=None, alias="X-Role"),
 ) -> UserRole:
     """
@@ -94,6 +109,12 @@ async def require_pharmacist_role(
     """
     normalized = (x_role or "").strip().lower()
     if normalized not in _ALLOWED_ROLES or normalized != "pharmacist":
+        _security_logger.warning(
+            "Forbidden transfer decision attempt (path=%s, role=%s, client=%s)",
+            request.url.path,
+            normalized or "missing",
+            get_remote_address(request),
+        )
         raise AppError(
             status_code=status.HTTP_403_FORBIDDEN,
             code="FORBIDDEN",
@@ -117,6 +138,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=63072000; includeSubDomains; preload"
+        )
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
         response.headers["Permissions-Policy"] = (
             "geolocation=(), microphone=(), camera=()"
         )

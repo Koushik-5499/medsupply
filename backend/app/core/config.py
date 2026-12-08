@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     rate_limit: str = "100/minute"
     explain_rate_limit: str = "12/minute"
     upload_rate_limit: str = "6/minute"
+    decision_rate_limit: str = "30/minute"
     log_level: str = "INFO"
     default_scenario: Literal["challenge", "extended"] = "challenge"
     sample_data_dir: Path = Field(default_factory=_default_sample_data_dir)

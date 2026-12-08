@@ -70,6 +70,17 @@ class ScenarioStore:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class SeededMetadataIndex:
+    """Lookup index aggregated from seeded scenarios for uploaded batch enrichment."""
+
+    facilities: dict[str, FacilityRecord]
+    medicines: dict[str, MedicineRecord]
+    consumption: dict[tuple[str, str], list[ConsumptionRecord]]
+    distances: dict[tuple[str, str], tuple[float, float]]
+    reference_date: date
+
+
 def group_batches_by_pair(
     batches: Sequence[BatchRecord],
     facility_id: str | None = None,

@@ -38,11 +38,24 @@ describe('ProcurementPage', () => {
     expect(within(rows[0]).getByText('7 days')).toBeInTheDocument();
     expect(within(rows[0]).getByText(/below reorder point/i)).toBeInTheDocument();
 
-    // Filter to Immediate urgency only
+    // Filter to Immediate urgency only, then switch back to Planned
     fireEvent.change(screen.getByLabelText('Order urgency'), {
       target: { value: 'immediate' },
     });
     expect(within(tableRegion).getAllByRole('row').slice(1)).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText('Order urgency'), {
+      target: { value: 'planned' },
+    });
+    expect(
+      screen.getByText('No reorder recommendations match this urgency')
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Order urgency'), {
+      target: { value: 'all' },
+    });
+    const restoredTable = screen.getByRole('region', {
+      name: 'Supplier Reorder Recommendations',
+    });
+    expect(within(restoredTable).getAllByRole('row').slice(1)).toHaveLength(6);
 
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -70,6 +83,9 @@ describe('AiInsightsPage', () => {
     });
     fireEvent.change(screen.getByLabelText('Medicine'), {
       target: { value: 'MED-X' },
+    });
+    fireEvent.change(screen.getByLabelText(/Optional question/i), {
+      target: { value: 'Why is Facility A at risk?' },
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Explain' }));

@@ -112,6 +112,29 @@ describe('InventoryPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(within(matrixRegion).getAllByRole('button')).toHaveLength(9);
 
+    fireEvent.change(screen.getByLabelText('Facility'), {
+      target: { value: 'FAC-B' },
+    });
+    expect(within(matrixRegion).getAllByRole('button')).toHaveLength(3);
+
+    fireEvent.change(screen.getByLabelText('Medicine'), {
+      target: { value: 'MED-X' },
+    });
+    const facBCell = within(matrixRegion).getByRole('button', {
+      name: /Medicine X at Facility B/i,
+    });
+    fireEvent.click(facBCell);
+    expect(
+      await screen.findByRole('heading', { name: /Medicine X — Facility B/i })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close batch details' }));
+    expect(
+      screen.queryByRole('heading', { name: /Medicine X — Facility B/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Facility'), { target: { value: 'all' } });
+    fireEvent.change(screen.getByLabelText('Medicine'), { target: { value: 'all' } });
+
     fireEvent.change(screen.getByLabelText('Search'), {
       target: { value: 'BAT-CZ-01' },
     });
@@ -121,6 +144,18 @@ describe('InventoryPage', () => {
         name: /Medicine Z at Facility C/i,
       })
     ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Search'), {
+      target: { value: 'NO_SUCH_BATCH_999' },
+    });
+    expect(
+      screen.getByText('No inventory matches current filters')
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    const restoredMatrix = screen.getByRole('region', {
+      name: 'Facility by Medicine inventory matrix',
+    });
+    expect(within(restoredMatrix).getAllByRole('button')).toHaveLength(9);
   });
 
   it('uploads CSV via POST /api/upload/inventory and reports validation errors clearly', async () => {

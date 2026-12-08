@@ -8,9 +8,10 @@ from fastapi import status
 from app.core.exceptions import AppError
 from app.data.csv_loader import (
     DEFAULT_AS_OF_DATE,
-    SeededMetadataIndex,
     build_uploaded_scenario_store,
     load_scenario_dir,
+)
+from app.data.csv_validator import (
     parse_uploaded_batches,
     validate_upload_envelope,
 )
@@ -19,6 +20,7 @@ from app.data.records import (
     FacilityRecord,
     MedicineRecord,
     ScenarioStore,
+    SeededMetadataIndex,
 )
 from app.models.common import ScenarioId
 from app.models.inventory import UploadInventoryResponse

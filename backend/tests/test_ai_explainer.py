@@ -484,3 +484,30 @@ def test_hallucinated_action_reference_id_downgrades_to_rules(
             for act in body["recommended_actions"]
         )
 
+
+def test_explain_network_procurement_entity_and_sanitized_question(client: TestClient) -> None:
+    network_res = client.post(
+        "/api/explain",
+        json={
+            "scenario": "challenge",
+            "context_type": "network",
+            "question": "Check expiry\x00\x07 wastage risks",
+        },
+    )
+    assert network_res.status_code == 200
+    assert network_res.json()["source"] == "rules"
+
+    proc_list = client.get("/api/procurement?scenario=challenge").json()["recommendations"]
+    if proc_list:
+        proc_res = client.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "procurement",
+                "entity_id": proc_list[0]["id"],
+            },
+        )
+        assert proc_res.status_code == 200
+        assert len(proc_res.json()["affected_facilities"]) >= 1
+
+
