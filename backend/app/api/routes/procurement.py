@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 
-from app.api.dependencies import get_repository, get_risk_thresholds
+from app.api.dependencies import IdentifierQuery, get_repository, get_risk_thresholds
 from app.core.security import verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import ProcurementResponse
@@ -18,12 +18,8 @@ router = APIRouter(tags=["Procurement"], dependencies=[Depends(verify_api_secret
 )
 async def get_procurement(
     scenario: ScenarioId | None = Query(default=None),
-    facility_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
-    medicine_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
+    facility_id: IdentifierQuery = None,
+    medicine_id: IdentifierQuery = None,
     urgency: ProcurementUrgency | None = Query(default=None),
     repo: InMemorySupplyRepository = Depends(get_repository),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),

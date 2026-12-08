@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
-from app.api.dependencies import get_repository, get_risk_thresholds
+from app.api.dependencies import IdentifierQuery, get_repository, get_risk_thresholds
 from app.core.security import require_pharmacist_role, verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import (
@@ -28,12 +28,8 @@ router = APIRouter(
 async def get_redistribution(
     scenario: ScenarioId | None = Query(default=None),
     status_filter: ProposalStatus | None = Query(default=None, alias="status"),
-    facility_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
-    medicine_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
+    facility_id: IdentifierQuery = None,
+    medicine_id: IdentifierQuery = None,
     repo: InMemorySupplyRepository = Depends(get_repository),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> RedistributionResponse:

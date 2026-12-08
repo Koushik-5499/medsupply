@@ -1,6 +1,12 @@
 from collections import defaultdict
+from datetime import date
 
-from app.data.records import BatchRecord
+from app.data.records import (
+    BatchRecord,
+    FacilityRecord,
+    MedicineRecord,
+    group_batches_by_pair,
+)
 from app.data.repository import InMemorySupplyRepository
 from app.models.common import ScenarioId
 from app.models.facility import FacilitiesResponse, Facility
@@ -36,38 +42,87 @@ def list_facilities(
         scenario_id = store.scenario
         as_of_date = store.as_of_date
 
-    facilities: list[Facility] = []
-    for fac in facilities_list:
-        distances_km = {
-            other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[0]
-            for other in facilities_list
-        }
-        transit_hours = {
-            other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[1]
-            for other in facilities_list
-        }
-        facilities.append(
-            Facility(
-                facility_id=fac.facility_id,
-                name=fac.name,
-                facility_type=fac.facility_type,
-                region=fac.region,
-                lat=fac.lat,
-                lng=fac.lng,
-                cold_chain=fac.cold_chain,
-                storage_capacity_units=fac.storage_capacity_units,
-                total_stock_units=stock_by_facility[fac.facility_id],
-                critical_alerts=critical_by_facility[fac.facility_id],
-                distances_km=distances_km,
-                transit_hours=transit_hours,
-            )
+    facilities = [
+        Facility(
+            facility_id=fac.facility_id,
+            name=fac.name,
+            facility_type=fac.facility_type,
+            region=fac.region,
+            lat=fac.lat,
+            lng=fac.lng,
+            cold_chain=fac.cold_chain,
+            storage_capacity_units=fac.storage_capacity_units,
+            total_stock_units=stock_by_facility[fac.facility_id],
+            critical_alerts=critical_by_facility[fac.facility_id],
+            distances_km={
+                other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[0]
+                for other in facilities_list
+            },
+            transit_hours={
+                other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[1]
+                for other in facilities_list
+            },
         )
+        for fac in facilities_list
+    ]
 
     return FacilitiesResponse(
         scenario=scenario_id,
         as_of_date=as_of_date.isoformat(),
         count=len(facilities),
         facilities=facilities,
+    )
+
+
+def _resolve_facility_and_medicine(
+    fac_id: str,
+    med_id: str,
+    fac: FacilityRecord | None,
+    med: MedicineRecord | None,
+) -> tuple[str, str, str, str, str, bool]:
+    facility_name = fac.name if fac else fac_id
+    medicine_name = med.name if med else med_id
+    generic_name = med.generic_name if med else med_id
+    category = med.category if med else "Essential Medicine"
+    unit = med.unit if med else "units"
+    cold_chain = med.cold_chain_required if med else False
+    return facility_name, medicine_name, generic_name, category, unit, cold_chain
+
+
+def _build_inventory_item(
+    fac_id: str,
+    med_id: str,
+    raw_batches: list[BatchRecord],
+    fac: FacilityRecord | None,
+    med: MedicineRecord | None,
+    as_of_date: date,
+) -> InventoryItem:
+    sorted_batches = sorted(raw_batches, key=lambda b: b.expiry_date)
+    batch_models = [
+        InventoryBatch(
+            batch_id=b.batch_id,
+            quantity=b.quantity,
+            expiry_date=b.expiry_date.isoformat(),
+            days_to_expiry=(b.expiry_date - as_of_date).days,
+            received_date=b.received_date.isoformat(),
+        )
+        for b in sorted_batches
+    ]
+    facility_name, medicine_name, generic_name, category, unit, cold_chain = (
+        _resolve_facility_and_medicine(fac_id, med_id, fac, med)
+    )
+    return InventoryItem(
+        facility_id=fac_id,
+        facility_name=facility_name,
+        medicine_id=med_id,
+        medicine_name=medicine_name,
+        generic_name=generic_name,
+        category=category,
+        unit=unit,
+        cold_chain_required=cold_chain,
+        total_quantity=sum(b.quantity for b in batch_models),
+        earliest_expiry_date=(batch_models[0].expiry_date if batch_models else None),
+        batches=batch_models,
     )
 
 
@@ -84,49 +139,19 @@ def list_inventory(
         medicines_map = store.medicines
         as_of_date = store.as_of_date
         scenario_id = store.scenario
+        grouped = group_batches_by_pair(store.batches, facility_id, medicine_id)
 
-        grouped: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
-        for batch in store.batches:
-            if facility_id and batch.facility_id != facility_id:
-                continue
-            if medicine_id and batch.medicine_id != medicine_id:
-                continue
-            grouped[(batch.facility_id, batch.medicine_id)].append(batch)
-
-    items: list[InventoryItem] = []
-    for (fac_id, med_id) in sorted(grouped.keys()):
-        raw_batches = sorted(grouped[(fac_id, med_id)], key=lambda b: b.expiry_date)
-        fac = fac_map.get(fac_id)
-        med = medicines_map.get(med_id)
-
-        batch_models = [
-            InventoryBatch(
-                batch_id=b.batch_id,
-                quantity=b.quantity,
-                expiry_date=b.expiry_date.isoformat(),
-                days_to_expiry=(b.expiry_date - as_of_date).days,
-                received_date=b.received_date.isoformat(),
-            )
-            for b in raw_batches
-        ]
-
-        items.append(
-            InventoryItem(
-                facility_id=fac_id,
-                facility_name=fac.name if fac else fac_id,
-                medicine_id=med_id,
-                medicine_name=med.name if med else med_id,
-                generic_name=med.generic_name if med else med_id,
-                category=med.category if med else "Essential Medicine",
-                unit=med.unit if med else "units",
-                cold_chain_required=med.cold_chain_required if med else False,
-                total_quantity=sum(b.quantity for b in batch_models),
-                earliest_expiry_date=(
-                    batch_models[0].expiry_date if batch_models else None
-                ),
-                batches=batch_models,
-            )
+    items = [
+        _build_inventory_item(
+            fac_id,
+            med_id,
+            grouped[(fac_id, med_id)],
+            fac_map.get(fac_id),
+            medicines_map.get(med_id),
+            as_of_date,
         )
+        for fac_id, med_id in sorted(grouped.keys())
+    ]
 
     return InventoryResponse(
         scenario=scenario_id,
@@ -150,4 +175,3 @@ def upload_inventory_csv(
         scenario_name=scenario_name,
         content_type=content_type,
     )
-

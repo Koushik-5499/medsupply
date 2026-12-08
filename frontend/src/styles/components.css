@@ -1,15 +1,19 @@
 /* MedSupply Reusable Foundation Components */
 
-/* StatCard */
-.stat-card {
+/* StatCard & Panel Card Surfaces */
+.stat-card,
+.panel-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
   padding: var(--space-5);
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+}
+
+.stat-card {
+  gap: var(--space-3);
 }
 
 .stat-card--accent-critical {
@@ -80,16 +84,22 @@
   color: var(--text-secondary);
 }
 
-/* RiskBadge — Always pairs distinct icon + text label + color */
-.risk-badge {
+/* Pill Badges (RiskBadge, Facility Status, Proposal Status, AI Source) */
+.risk-badge,
+.facility-status-pill,
+.proposal-status-pill,
+.source-badge {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 2px var(--space-2);
   border-radius: var(--radius-full);
   border: 1px solid transparent;
   font-size: var(--text-xs);
   font-weight: 700;
+}
+
+.risk-badge {
+  padding: 2px var(--space-2);
   line-height: 1.4;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -119,30 +129,42 @@
   color: var(--risk-low-text);
 }
 
-/* DataTable */
-.data-table-wrapper {
+/* DataTable & Matrix Table Shared Shells */
+.data-table-wrapper,
+.matrix-table-wrapper {
   width: 100%;
   overflow-x: auto;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
+}
+
+.data-table-wrapper {
   box-shadow: var(--shadow-sm);
 }
 
-.data-table {
+.data-table,
+.matrix-table {
   width: 100%;
   border-collapse: collapse;
-  text-align: left;
   font-size: var(--text-sm);
 }
 
-.data-table-caption {
+.data-table {
+  text-align: left;
+}
+
+.data-table-caption,
+.matrix-table caption {
   padding: var(--space-4) var(--space-5);
   text-align: left;
   font-size: var(--text-base);
   font-weight: 700;
   color: var(--text-primary);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.data-table-caption {
   background-color: var(--bg-surface);
 }
 
@@ -154,7 +176,8 @@
   color: var(--text-muted);
 }
 
-.data-table thead th {
+.data-table thead th,
+.matrix-table thead th {
   padding: var(--space-3) var(--space-4);
   font-size: var(--text-xs);
   font-weight: 700;
@@ -350,16 +373,7 @@
 }
 
 .dialog-close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
   border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
 }
 
 .dialog-close-btn:hover {

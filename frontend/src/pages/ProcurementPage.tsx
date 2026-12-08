@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { apiClient, useApiQuery } from '../api';
 import {
   DataTable,
-  ErrorState,
+  PageErrorView,
+  PageFrame,
   RiskBadge,
   Skeleton,
   StatCard,
@@ -177,35 +178,22 @@ export function ProcurementPage() {
 
   if (error) {
     return (
-      <div className="page-stack">
-        <div className="sr-only" aria-live="polite">
-          {liveStatus}
-        </div>
-        <h1 className="page-title">Intelligent Procurement Planning</h1>
-        <ErrorState
-          title="Unable to load procurement recommendations"
-          message={error.message}
-          onRetry={retry}
-        />
-      </div>
+      <PageErrorView
+        pageTitle="Intelligent Procurement Planning"
+        errorTitle="Unable to load procurement recommendations"
+        message={error.message}
+        onRetry={retry}
+        liveText={liveStatus}
+      />
     );
   }
 
   return (
-    <div className="page-stack">
-      <div className="sr-only" aria-live="polite">
-        {liveStatus}
-      </div>
-
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Intelligent Procurement Planning</h1>
-          <p className="page-subtitle">
-            Reorder points, recommended quantities, order-by deadlines, and supplier
-            lead times across {scenario} scenario.
-          </p>
-        </div>
-
+    <PageFrame
+      title="Intelligent Procurement Planning"
+      subtitle={`Reorder points, recommended quantities, order-by deadlines, and supplier lead times across ${scenario} scenario.`}
+      liveText={liveStatus}
+      actions={
         <div className="field-group">
           <label htmlFor="procurement-urgency-filter" className="field-label">
             Order urgency
@@ -224,8 +212,8 @@ export function ProcurementPage() {
             <option value="planned">Planned</option>
           </select>
         </div>
-      </div>
-
+      }
+    >
       <section className="stats-grid" aria-label="Procurement summary metrics">
         <StatCard
           title="Total Reorder Lines"
@@ -295,6 +283,6 @@ export function ProcurementPage() {
           ) : null}
         </>
       )}
-    </div>
+    </PageFrame>
   );
 }

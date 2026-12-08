@@ -7,6 +7,7 @@ import {
   DataTable,
   EmptyState,
   ErrorState,
+  PageErrorView,
   RiskBadge,
   Skeleton,
   StatCard,
@@ -211,5 +212,27 @@ describe('Reusable UI Components', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  it('PageErrorView renders heading, live alert text, retry action, and passes axe checks', async () => {
+    const onRetry = vi.fn();
+    const { container } = render(
+      <PageErrorView
+        pageTitle="Inventory Explorer"
+        errorTitle="Unable to load inventory"
+        message="Network timeout"
+        onRetry={onRetry}
+        liveText="Error loading inventory"
+      />
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Inventory Explorer', level: 1 })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Network timeout')).toBeInTheDocument();
+    expect(screen.getByText('Error loading inventory')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Try again/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

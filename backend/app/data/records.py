@@ -1,4 +1,6 @@
 import threading
+from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -66,4 +68,20 @@ class ScenarioStore:
     lock: threading.RLock = field(
         default_factory=threading.RLock, repr=False, compare=False
     )
+
+
+def group_batches_by_pair(
+    batches: Sequence[BatchRecord],
+    facility_id: str | None = None,
+    medicine_id: str | None = None,
+) -> dict[tuple[str, str], list[BatchRecord]]:
+    """Group inventory batches by (facility_id, medicine_id) with optional filtering."""
+    grouped: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
+    for batch in batches:
+        if facility_id and batch.facility_id != facility_id:
+            continue
+        if medicine_id and batch.medicine_id != medicine_id:
+            continue
+        grouped[(batch.facility_id, batch.medicine_id)].append(batch)
+    return grouped
 

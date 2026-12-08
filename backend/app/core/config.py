@@ -45,7 +45,7 @@ class Settings(BaseSettings):
 
     @field_validator("allowed_origins")
     @classmethod
-    def validate_allowed_origins(cls, value: str) -> str:
+    def validate_allowed_origins(_cls, value: str) -> str:
         """Disallow wildcard '*' CORS entries and require explicit HTTP(S) origins."""
         origins = [item.strip() for item in value.split(",") if item.strip()]
         if not origins:

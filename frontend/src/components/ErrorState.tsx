@@ -5,6 +5,7 @@ export interface ErrorStateProps {
   message: string;
   onRetry?: () => void;
   retryLabel?: string;
+  headingLevel?: 'h2' | 'h3';
 }
 
 export function ErrorState({
@@ -12,13 +13,15 @@ export function ErrorState({
   message,
   onRetry,
   retryLabel = 'Try again',
+  headingLevel = 'h2',
 }: ErrorStateProps) {
+  const Heading = headingLevel;
   return (
     <div className="state-panel state-panel--error" role="alert">
       <div className="state-panel-icon">
         <AlertCircleIcon />
       </div>
-      <h3 className="state-panel-title">{title}</h3>
+      <Heading className="state-panel-title">{title}</Heading>
       <p className="state-panel-description">{message}</p>
       {onRetry ? (
         <div className="state-panel-actions">

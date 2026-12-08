@@ -10,10 +10,11 @@ import {
   YAxis,
 } from 'recharts';
 import type { ConsumptionPoint, ForecastItem } from '../../types';
+import { CHART_TOOLTIP_STYLE } from '../chartTheme';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { EmptyState } from '../EmptyState';
 
-export interface ConsumptionTrendChartProps {
+interface ConsumptionTrendChartProps {
   forecast: ForecastItem;
 }
 
@@ -106,12 +107,7 @@ export function ConsumptionTrendChart({ forecast }: ConsumptionTrendChartProps) 
               allowDecimals={false}
             />
             <Tooltip
-              contentStyle={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-strong)',
-                borderRadius: '8px',
-                color: 'var(--text-primary)',
-              }}
+              contentStyle={CHART_TOOLTIP_STYLE}
               formatter={(value) => [`${String(value ?? 0)} units`, 'Consumed']}
             />
             <ReferenceLine

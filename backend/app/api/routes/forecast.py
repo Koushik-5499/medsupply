@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 
-from app.api.dependencies import get_repository, get_risk_thresholds
+from app.api.dependencies import IdentifierQuery, get_repository, get_risk_thresholds
 from app.core.security import verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import ForecastResponse
@@ -17,12 +17,8 @@ router = APIRouter(tags=["Forecast"], dependencies=[Depends(verify_api_secret)])
 )
 async def get_forecast(
     scenario: ScenarioId | None = Query(default=None),
-    facility_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
-    medicine_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
+    facility_id: IdentifierQuery = None,
+    medicine_id: IdentifierQuery = None,
     risk_level: RiskLevel | None = Query(default=None),
     window_days: int = Query(default=60, ge=7, le=90),
     include_history: bool = Query(default=False),

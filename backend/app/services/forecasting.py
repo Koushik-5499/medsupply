@@ -52,6 +52,19 @@ def compute_ewma(values: Sequence[float], alpha: float | None = None) -> float:
     return ema
 
 
+def _compute_weekday_factors(buckets: dict[int, list[int]]) -> dict[int, float] | None:
+    if len(buckets) < 7 or any(len(samples) < 3 for samples in buckets.values()):
+        return None
+    weekday_means = {day: sum(vals) / len(vals) for day, vals in buckets.items()}
+    overall_mean = sum(weekday_means.values()) / 7.0
+    if overall_mean <= 0:
+        return None
+    variance = sum((m - overall_mean) ** 2 for m in weekday_means.values()) / 7.0
+    if math.sqrt(variance) / overall_mean < 0.08:
+        return None
+    return {day: max(0.5, min(1.5, mean / overall_mean)) for day, mean in weekday_means.items()}
+
+
 def compute_weekday_multiplier(
     history: Sequence[ConsumptionRecord],
     as_of_date: date,
@@ -63,34 +76,17 @@ def compute_weekday_multiplier(
     """
     if len(history) < 28 or horizon_days <= 0:
         return 1.0
-
     buckets: dict[int, list[int]] = defaultdict(list)
     for point in history:
         buckets[point.date.weekday()].append(max(0, point.units_consumed))
-
-    if len(buckets) < 7 or any(len(samples) < 3 for samples in buckets.values()):
+    factors = _compute_weekday_factors(buckets)
+    if factors is None:
         return 1.0
-
-    weekday_means = {day: sum(vals) / len(vals) for day, vals in buckets.items()}
-    overall_mean = sum(weekday_means.values()) / 7.0
-    if overall_mean <= 0:
-        return 1.0
-
-    variance = sum((m - overall_mean) ** 2 for m in weekday_means.values()) / 7.0
-    cv_weekday = math.sqrt(variance) / overall_mean
-    if cv_weekday < 0.08:
-        return 1.0
-
-    factors = {
-        day: max(0.5, min(1.5, mean / overall_mean))
-        for day, mean in weekday_means.items()
-    }
     upcoming = [
         factors[(as_of_date + timedelta(days=offset)).weekday()]
         for offset in range(1, horizon_days + 1)
     ]
-    raw_multiplier = sum(upcoming) / len(upcoming)
-    return max(0.75, min(1.35, raw_multiplier))
+    return max(0.75, min(1.35, sum(upcoming) / len(upcoming)))
 
 
 def compute_confidence(history: Sequence[ConsumptionRecord]) -> float:
@@ -204,6 +200,44 @@ def forecast_pair(
     )
 
 
+def _filter_forecast_pairs(
+    all_pairs: list[tuple[str, str]],
+    facility_id: str | None,
+    medicine_id: str | None,
+) -> list[tuple[str, str]]:
+    return [
+        (fac_id, med_id)
+        for fac_id, med_id in all_pairs
+        if (not facility_id or fac_id == facility_id)
+        and (not medicine_id or med_id == medicine_id)
+    ]
+
+
+def _snapshot_forecast_inputs(store: ScenarioStore):
+    with store.lock:
+        fac_map = {f.facility_id: f for f in store.facilities}
+        stock_by_pair: dict[tuple[str, str], int] = defaultdict(int)
+        for batch in store.batches:
+            stock_by_pair[(batch.facility_id, batch.medicine_id)] += batch.quantity
+        all_pairs = sorted(set(stock_by_pair.keys()) | set(store.consumption.keys()))
+        return (
+            fac_map,
+            stock_by_pair,
+            all_pairs,
+            store.as_of_date,
+            {k: list(v) for k, v in store.consumption.items()},
+            store.medicines,
+            store.scenario,
+        )
+
+
+def _summarize_forecast_risks(forecasts: list[ForecastItem]) -> dict[RiskLevel, int]:
+    return {
+        level: sum(1 for item in forecasts if item.risk_level == level)
+        for level in ("critical", "high", "medium", "low")
+    }
+
+
 def build_forecasts_for_store(
     store: ScenarioStore,
     *,
@@ -215,30 +249,12 @@ def build_forecasts_for_store(
     thresholds: RiskThresholds | None = None,
 ) -> ForecastResponse:
     """Compute urgency-sorted forecasts across all stocked pairs in an in-memory store."""
-    with store.lock:
-        fac_map = {f.facility_id: f for f in store.facilities}
-        stock_by_pair: dict[tuple[str, str], int] = defaultdict(int)
-        for batch in store.batches:
-            stock_by_pair[(batch.facility_id, batch.medicine_id)] += batch.quantity
+    fac_map, stock_by_pair, all_pairs, batches_as_of, consumption_copy, medicines_map, scenario_id = (
+        _snapshot_forecast_inputs(store)
+    )
 
-        all_pairs = sorted(set(stock_by_pair.keys()) | set(store.consumption.keys()))
-        batches_as_of = store.as_of_date
-        consumption_copy = {k: list(v) for k, v in store.consumption.items()}
-        medicines_map = store.medicines
     forecasts: list[ForecastItem] = []
-
-    for fac_id, med_id in all_pairs:
-        if facility_id and fac_id != facility_id:
-            continue
-        if medicine_id and med_id != medicine_id:
-            continue
-        # Skip non-stocked cold-chain pairs that have neither stock nor history
-        if (fac_id, med_id) not in stock_by_pair and (
-            fac_id,
-            med_id,
-        ) not in store.consumption:
-            continue
-
+    for fac_id, med_id in _filter_forecast_pairs(all_pairs, facility_id, medicine_id):
         fac = fac_map.get(fac_id)
         med = medicines_map.get(med_id)
         item = forecast_pair(
@@ -253,9 +269,8 @@ def build_forecasts_for_store(
             thresholds=thresholds,
             include_history=include_history,
         )
-        if risk_level and item.risk_level != risk_level:
-            continue
-        forecasts.append(item)
+        if not risk_level or item.risk_level == risk_level:
+            forecasts.append(item)
 
     forecasts.sort(
         key=lambda item: (
@@ -264,17 +279,11 @@ def build_forecasts_for_store(
             item.medicine_id,
         )
     )
-
-    summary: dict[RiskLevel, int] = {
-        level: sum(1 for item in forecasts if item.risk_level == level)
-        for level in ("critical", "high", "medium", "low")
-    }
-
     return ForecastResponse(
-        scenario=store.scenario,
-        as_of_date=store.as_of_date.isoformat(),
+        scenario=scenario_id,
+        as_of_date=batches_as_of.isoformat(),
         window_days=window_days,
-        summary=summary,
+        summary=_summarize_forecast_risks(forecasts),
         forecasts=forecasts,
     )
 

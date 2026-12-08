@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
 
-from app.data.records import BatchRecord, ScenarioStore
+from app.data.records import BatchRecord, ScenarioStore, group_batches_by_pair
 from app.models.analytics import (
     ExpiryResponse,
     ExpiryRiskBatch,
@@ -156,6 +156,81 @@ def _find_best_shortage_recipient(
     return (top.facility_name, float(top.days_to_stockout or 0.0))
 
 
+def _index_forecasts(
+    active_forecasts: ForecastResponse,
+) -> tuple[dict[tuple[str, str], ForecastItem], dict[str, list[ForecastItem]]]:
+    forecast_by_pair: dict[tuple[str, str], ForecastItem] = {}
+    forecasts_by_med: dict[str, list[ForecastItem]] = defaultdict(list)
+    for item in active_forecasts.forecasts:
+        forecast_by_pair[(item.facility_id, item.medicine_id)] = item
+        forecasts_by_med[item.medicine_id].append(item)
+    return forecast_by_pair, forecasts_by_med
+
+
+def _pair_shortage_recipient(
+    fac_id: str,
+    med_id: str,
+    cold_req: bool,
+    cold_chain_by_fac: dict[str, bool],
+    forecasts_by_med: dict[str, list[ForecastItem]],
+) -> tuple[str, float] | None:
+    if cold_req and not cold_chain_by_fac.get(fac_id, False):
+        return None
+    return _find_best_shortage_recipient(
+        donor_facility_id=fac_id,
+        medicine_id=med_id,
+        cold_chain_required=cold_req,
+        cold_chain_by_fac=cold_chain_by_fac,
+        forecasts_by_med=forecasts_by_med,
+    )
+
+
+def _build_pair_expiry_batches(
+    fac_id: str,
+    med_id: str,
+    pair_batches: list[BatchRecord],
+    fac: object,
+    med: object,
+    matched_forecast: ForecastItem | None,
+    cold_chain_by_fac: dict[str, bool],
+    forecasts_by_med: dict[str, list[ForecastItem]],
+    as_of_date: date,
+    horizon_days: int,
+) -> list[ExpiryRiskBatch]:
+    fac_name = fac.name if hasattr(fac, "name") else fac_id
+    med_name = med.name if hasattr(med, "name") else med_id
+    unit_cost = med.unit_cost_usd if hasattr(med, "unit_cost_usd") else 1.0
+    cold_req = med.cold_chain_required if hasattr(med, "cold_chain_required") else False
+    return simulate_fefo_expiry_for_pair(
+        facility_id=fac_id,
+        facility_name=fac_name,
+        medicine_id=med_id,
+        medicine_name=med_name,
+        batches=pair_batches,
+        avg_daily_consumption=(
+            matched_forecast.avg_daily_consumption if matched_forecast else 0.0
+        ),
+        as_of_date=as_of_date,
+        unit_cost_usd=unit_cost,
+        horizon_days=horizon_days,
+        shortage_recipient=_pair_shortage_recipient(
+            fac_id, med_id, cold_req, cold_chain_by_fac, forecasts_by_med
+        ),
+    )
+
+
+def _summarize_expiry_batches(at_risk_batches: list[ExpiryRiskBatch]) -> ExpirySummary:
+    return ExpirySummary(
+        at_risk_batches=len(at_risk_batches),
+        total_units_likely_to_expire=sum(
+            b.units_likely_to_expire for b in at_risk_batches
+        ),
+        estimated_wastage_value_usd=round(
+            sum(b.estimated_wastage_value_usd for b in at_risk_batches), 2
+        ),
+    )
+
+
 def build_expiry_for_store(
     store: ScenarioStore,
     *,
@@ -169,79 +244,43 @@ def build_expiry_for_store(
     with store.lock:
         fac_map = {f.facility_id: f for f in store.facilities}
         cold_chain_by_fac = {f.facility_id: f.cold_chain for f in store.facilities}
-
         active_forecasts = forecast_resp or build_forecasts_for_store(
             store, thresholds=thresholds
         )
-        forecast_by_pair: dict[tuple[str, str], ForecastItem] = {}
-        forecasts_by_med: dict[str, list[ForecastItem]] = defaultdict(list)
-        for fc in active_forecasts.forecasts:
-            forecast_by_pair[(fc.facility_id, fc.medicine_id)] = fc
-            forecasts_by_med[fc.medicine_id].append(fc)
-
-        batches_by_pair: dict[tuple[str, str], list[BatchRecord]] = defaultdict(list)
-        for batch in store.batches:
-            if facility_id and batch.facility_id != facility_id:
-                continue
-            if medicine_id and batch.medicine_id != medicine_id:
-                continue
-            batches_by_pair[(batch.facility_id, batch.medicine_id)].append(batch)
-
+        batches_by_pair = group_batches_by_pair(
+            store.batches, facility_id, medicine_id
+        )
         medicines_map = store.medicines
         as_of_date = store.as_of_date
         scenario_id = store.scenario
 
+    forecast_by_pair, forecasts_by_med = _index_forecasts(active_forecasts)
     at_risk_batches: list[ExpiryRiskBatch] = []
+
     for (fac_id, med_id), pair_batches in sorted(batches_by_pair.items()):
-        fac = fac_map.get(fac_id)
-        med = medicines_map.get(med_id)
-        fc = forecast_by_pair.get((fac_id, med_id))
-        avg_daily = fc.avg_daily_consumption if fc else 0.0
-        cold_req = med.cold_chain_required if med else False
-
-        recipient = (
-            _find_best_shortage_recipient(
-                donor_facility_id=fac_id,
-                medicine_id=med_id,
-                cold_chain_required=cold_req,
-                cold_chain_by_fac=cold_chain_by_fac,
-                forecasts_by_med=forecasts_by_med,
-            )
-            if (not cold_req or cold_chain_by_fac.get(fac_id, False))
-            else None
-        )
-
         at_risk_batches.extend(
-            simulate_fefo_expiry_for_pair(
-                facility_id=fac_id,
-                facility_name=fac.name if fac else fac_id,
-                medicine_id=med_id,
-                medicine_name=med.name if med else med_id,
-                batches=pair_batches,
-                avg_daily_consumption=avg_daily,
-                as_of_date=as_of_date,
-                unit_cost_usd=med.unit_cost_usd if med else 1.0,
-                horizon_days=horizon_days,
-                shortage_recipient=recipient,
+            _build_pair_expiry_batches(
+                fac_id,
+                med_id,
+                pair_batches,
+                fac_map.get(fac_id),
+                medicines_map.get(med_id),
+                forecast_by_pair.get((fac_id, med_id)),
+                cold_chain_by_fac,
+                forecasts_by_med,
+                as_of_date,
+                horizon_days,
             )
         )
 
     at_risk_batches.sort(
         key=lambda b: (b.days_to_expiry, -b.units_likely_to_expire, b.facility_id, b.batch_id)
     )
-
-    total_expiring = sum(b.units_likely_to_expire for b in at_risk_batches)
-    total_value = round(sum(b.estimated_wastage_value_usd for b in at_risk_batches), 2)
-
     return ExpiryResponse(
         scenario=scenario_id,
         as_of_date=as_of_date.isoformat(),
         horizon_days=horizon_days,
-        summary=ExpirySummary(
-            at_risk_batches=len(at_risk_batches),
-            total_units_likely_to_expire=total_expiring,
-            estimated_wastage_value_usd=total_value,
-        ),
+        summary=_summarize_expiry_batches(at_risk_batches),
         batches=at_risk_batches,
     )
 

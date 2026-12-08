@@ -31,6 +31,19 @@ export interface DataTableProps<T> {
   emptyDescription?: string;
 }
 
+export function createBatchIdColumn<
+  T extends { batch_id: string },
+>(): DataTableColumn<T> {
+  return {
+    key: 'batch_id',
+    header: 'Batch ID',
+    isRowHeader: true,
+    sortable: true,
+    sortValue: (b) => b.batch_id,
+    render: (b) => <span className="mono-code">{b.batch_id}</span>,
+  };
+}
+
 function compareValues(
   a: string | number | null | undefined,
   b: string | number | null | undefined,

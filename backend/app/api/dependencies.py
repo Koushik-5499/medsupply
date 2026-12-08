@@ -1,8 +1,15 @@
-from fastapi import Depends, Request
+from typing import Annotated
+
+from fastapi import Depends, Query, Request
 
 from app.core.config import Settings
 from app.data.repository import InMemorySupplyRepository
 from app.services.forecasting import RiskThresholds
+
+IdentifierQuery = Annotated[
+    str | None,
+    Query(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"),
+]
 
 
 def get_app_settings(request: Request) -> Settings:

@@ -13,6 +13,7 @@ import {
   evaluateProposalConstraints,
 } from '../components/redistribution/ProposalCard';
 import { useAppState } from '../context/AppStateContext';
+import { fetchScenarioCoreBundle } from '../utils/supplyFormatting';
 import type {
   DecisionAction,
   FacilitiesResponse,
@@ -60,12 +61,8 @@ export function RedistributionPage() {
           forecast: null,
         };
       }
-      const [facilities, inventory, forecast] = await Promise.all([
-        apiClient.getFacilities(scenario, { signal }),
-        apiClient.getInventory({ scenario }, { signal }),
-        apiClient.getForecast({ scenario }, { signal }),
-      ]);
-      return { redistribution, facilities, inventory, forecast };
+      const bundle = await fetchScenarioCoreBundle(scenario, signal);
+      return { redistribution, ...bundle };
     },
     [scenario, refreshNonce]
   );

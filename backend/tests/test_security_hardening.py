@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 import pytest
 from fastapi import APIRouter
@@ -244,8 +245,9 @@ def test_csv_upload_extension_content_type_size_rows_and_formula_injection() -> 
 
 def test_unhandled_exceptions_return_generic_error_without_stack_trace(
     caplog: pytest.LogCaptureFixture,
+    tmp_path: Path,
 ) -> None:
-    app = create_app(Settings(_env_file=None))
+    app = create_app(Settings(_env_file=None, frontend_dist_dir=tmp_path / "no-dist"))
     probe_router = APIRouter()
 
     @probe_router.get("/boom")

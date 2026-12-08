@@ -235,3 +235,16 @@ def _run_csv_anomaly_assertions(client: TestClient) -> None:
     assert tab_formula.status_code == 422
     assert "formula injection" in tab_formula.text.lower()
 
+    for bad_name, bad_payload in (
+        ("empty.csv", b""),
+        ("blank_col.csv", b"facility_id,,batch_id,quantity,expiry_date\n"),
+        ("dup_col.csv", b"facility_id,facility_id,batch_id,quantity,expiry_date\n"),
+        ("wide.csv", (",".join(f"c{i}" for i in range(26)) + "\n").encode("utf-8")),
+    ):
+        resp = client.post(
+            "/api/upload/inventory",
+            files={"file": (bad_name, bad_payload, "text/csv")},
+        )
+        assert resp.status_code == 422
+
+

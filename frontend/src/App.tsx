@@ -51,5 +51,3 @@ export function App() {
     </AppStateProvider>
   );
 }
-
-export default App;

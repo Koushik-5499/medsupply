@@ -2,7 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 
-from app.api.dependencies import get_app_settings, get_repository
+from app.api.dependencies import IdentifierQuery, get_app_settings, get_repository
 from app.core.config import Settings
 from app.core.security import limiter, upload_rate_limit, verify_api_secret
 from app.data.repository import InMemorySupplyRepository
@@ -20,12 +20,8 @@ router = APIRouter(tags=["Inventory"], dependencies=[Depends(verify_api_secret)]
 )
 async def get_inventory(
     scenario: ScenarioId | None = Query(default=None),
-    facility_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
-    medicine_id: str | None = Query(
-        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"
-    ),
+    facility_id: IdentifierQuery = None,
+    medicine_id: IdentifierQuery = None,
     repo: InMemorySupplyRepository = Depends(get_repository),
 ) -> InventoryResponse:
     return list_inventory(

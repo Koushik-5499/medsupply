@@ -49,15 +49,17 @@ def configure_logging(
     logger.setLevel(log_level)
 
     if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(_StructuredJsonFormatter())
-        logger.addHandler(handler)
+        stream_handler = logging.StreamHandler()
+        stream_handler.setFormatter(_StructuredJsonFormatter())
+        logger.addHandler(stream_handler)
 
-    for handler in logger.handlers:
-        handler.setFormatter(_StructuredJsonFormatter())
-        handler.filters = [
-            f for f in handler.filters if not isinstance(f, SecretRedactionFilter)
+    for existing_handler in logger.handlers:
+        existing_handler.setFormatter(_StructuredJsonFormatter())
+        existing_handler.filters = [
+            f
+            for f in existing_handler.filters
+            if not isinstance(f, SecretRedactionFilter)
         ]
-        handler.addFilter(SecretRedactionFilter(secrets_to_redact))
+        existing_handler.addFilter(SecretRedactionFilter(secrets_to_redact))
 
     return logger

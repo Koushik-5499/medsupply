@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
 import { apiClient, useApiQuery } from '../api';
-import { EmptyState, ErrorState, Skeleton } from '../components';
+import {
+  EmptyState,
+  ErrorState,
+  PageErrorView,
+  PageFrame,
+  Skeleton,
+} from '../components';
 import { AiInsightsIcon, AlertCircleIcon } from '../components/Icons';
 import { ExplanationResult } from '../components/insights/ExplanationResult';
 import { useAppState } from '../context/AppStateContext';
 import type { ExplainResponse, FacilitiesResponse, InventoryResponse } from '../types';
+import { collectNamedOptions } from '../utils/supplyFormatting';
 
 interface InsightsOptionsBundle {
   facilities: FacilitiesResponse;
@@ -47,15 +54,11 @@ export function AiInsightsPage() {
     const scoped = data.inventory.items.filter(
       (item) => !facilityId || item.facility_id === facilityId
     );
-    const seen = new Map<string, string>();
-    for (const item of scoped.length > 0 ? scoped : data.inventory.items) {
-      if (!seen.has(item.medicine_id)) {
-        seen.set(item.medicine_id, item.medicine_name);
-      }
-    }
-    return Array.from(seen.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.id.localeCompare(b.id));
+    return collectNamedOptions(
+      scoped.length > 0 ? scoped : data.inventory.items,
+      (item) => item.medicine_id,
+      (item) => item.medicine_name
+    );
   }, [data, facilityId]);
 
   const defaultMedicineId =
@@ -120,33 +123,21 @@ export function AiInsightsPage() {
 
   if (error) {
     return (
-      <div className="page-stack">
-        <h1 className="page-title">AI Decision Intelligence</h1>
-        <ErrorState
-          title="Unable to load facility and medicine options"
-          message={error.message}
-          onRetry={retry}
-        />
-      </div>
+      <PageErrorView
+        pageTitle="AI Decision Intelligence"
+        errorTitle="Unable to load facility and medicine options"
+        message={error.message}
+        onRetry={retry}
+      />
     );
   }
 
   return (
-    <div className="page-stack">
-      <div className="sr-only" aria-live="polite">
-        {liveAnnouncement}
-      </div>
-
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">AI Decision Intelligence</h1>
-          <p className="page-subtitle">
-            Inspect root causes, affected facilities, ranked risk factors, and
-            recommended interventions for any facility-medicine pair.
-          </p>
-        </div>
-      </div>
-
+    <PageFrame
+      title="AI Decision Intelligence"
+      subtitle="Inspect root causes, affected facilities, ranked risk factors, and recommended interventions for any facility-medicine pair."
+      liveText={liveAnnouncement}
+    >
       <div className="disclaimer-banner" role="note">
         <span style={{ flexShrink: 0 }}>
           <AlertCircleIcon />
@@ -246,6 +237,6 @@ export function AiInsightsPage() {
           icon={<AiInsightsIcon />}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }

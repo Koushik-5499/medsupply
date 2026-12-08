@@ -1,9 +1,11 @@
+"""Explainable Gemini decision-intelligence orchestrator with deterministic fallback."""
+
+from __future__ import annotations
+
 import asyncio
-import hashlib
 import json
 import logging
 import math
-import re
 import threading
 import time
 from collections import OrderedDict
@@ -11,13 +13,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import status
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field, ValidationError
 
 from app.core.config import Settings
-from app.core.exceptions import AppError
 from app.data.records import ScenarioStore
 from app.models.analytics import (
     AffectedFacility,
@@ -27,31 +27,23 @@ from app.models.analytics import (
     RecommendedAction,
 )
 from app.models.common import FactorImpact
-from app.services.expiry import build_expiry_for_store
-from app.services.forecasting import RiskThresholds, build_forecasts_for_store
-from app.services.procurement import build_procurement_recommendations
+from app.services.explain_facts import (
+    collect_grounded_facts,
+    compute_store_fingerprint,
+)
+from app.services.explain_rules import (
+    EXPLAIN_DISCLAIMER,
+    build_rule_based_explanation,
+)
+from app.services.forecasting import RiskThresholds
 from app.services.prompts import (
     SYSTEM_INSTRUCTION,
     AnalysisFocus,
-    GroundedExpiryFact,
-    GroundedFacilityFact,
-    GroundedForecastFact,
-    GroundedProcurementFact,
-    GroundedProposalFact,
-    GroundedSkippedProcurementFact,
     GroundedSupplyFacts,
     build_explain_user_prompt,
-    classify_analysis_focus,
 )
-from app.services.redistribution import ensure_proposals
 
 logger = logging.getLogger("medsupply")
-
-_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-_EXPLAIN_DISCLAIMER = (
-    "Final clinical, transfer, and procurement decisions always belong to "
-    "authorised personnel."
-)
 
 
 class _GeminiAffectedFacility(BaseModel):
@@ -147,45 +139,6 @@ def clear_explain_cache() -> None:
         _DEPRECATED_MODELS.clear()
 
 
-def _validate_identifier(
-    value: str | None,
-    *,
-    field_name: str,
-    allowed_values: set[str],
-) -> str | None:
-    """Validate optional identifiers against safe character rules and store enums."""
-    if value is None:
-        return None
-    cleaned = value.strip()
-    if not cleaned:
-        return None
-    if not _ID_PATTERN.match(cleaned) or cleaned not in allowed_values:
-        raise AppError(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            code="INVALID_QUERY_PARAM",
-            message=f"Invalid or unknown {field_name} '{cleaned}'.",
-            details={f"allowed_{field_name}s": sorted(allowed_values)},
-        )
-    return cleaned
-
-
-def _compute_store_fingerprint(store: ScenarioStore) -> str:
-    """Hash current stock & audit state so cache invalidates after mutations/uploads."""
-    state_repr = [
-        store.scenario,
-        store.as_of_date.isoformat(),
-        str(len(store.audit_log)),
-        *(
-            f"{b.facility_id}:{b.medicine_id}:{b.batch_id}:{b.quantity}:{b.expiry_date.isoformat()}"
-            for b in sorted(
-                store.batches,
-                key=lambda item: (item.facility_id, item.medicine_id, item.batch_id),
-            )
-        ),
-    ]
-    return hashlib.sha256("|".join(state_repr).encode("utf-8")).hexdigest()[:16]
-
-
 def _collect_grounded_facts(
     store: ScenarioStore,
     request: ExplainRequest,
@@ -193,603 +146,9 @@ def _collect_grounded_facts(
     settings: Settings,
     thresholds: RiskThresholds,
 ) -> tuple[GroundedSupplyFacts, AnalysisFocus]:
-    """Validate enum inputs and collect computed supply-chain facts from all engines."""
-    with store.lock:
-        known_fac_ids = {f.facility_id for f in store.facilities}
-        known_med_ids = set(store.medicines.keys())
-        known_batch_ids = {b.batch_id for b in store.batches}
-
-        forecast_resp = build_forecasts_for_store(store, thresholds=thresholds)
-        expiry_resp = build_expiry_for_store(
-            store,
-            horizon_days=settings.expiry_horizon_days,
-            thresholds=thresholds,
-            forecast_resp=forecast_resp,
-        )
-        proposals = ensure_proposals(
-            store,
-            thresholds=thresholds,
-            forecast_resp=forecast_resp,
-            expiry_resp=expiry_resp,
-        )
-        procurement_resp = build_procurement_recommendations(
-            store,
-            thresholds=thresholds,
-            forecast_resp=forecast_resp,
-            proposals=proposals,
-        )
-
-        known_entity_ids = {p.id for p in proposals} | {
-            r.id for r in procurement_resp.recommendations
-        }
-
-        focus_fac = _validate_identifier(
-            request.facility_id, field_name="facility_id", allowed_values=known_fac_ids
-        )
-        focus_med = _validate_identifier(
-            request.medicine_id, field_name="medicine_id", allowed_values=known_med_ids
-        )
-        focus_batch = _validate_identifier(
-            request.batch_id, field_name="batch_id", allowed_values=known_batch_ids
-        )
-        focus_entity = _validate_identifier(
-            request.entity_id, field_name="entity_id", allowed_values=known_entity_ids
-        )
-
-        # Infer facility/medicine context when an entity_id or batch_id is referenced directly.
-        if focus_entity:
-            prop = next((p for p in proposals if p.id == focus_entity), None)
-            if prop is not None:
-                focus_fac = focus_fac or prop.to_facility
-                focus_med = focus_med or prop.medicine
-            else:
-                proc = next(
-                    (r for r in procurement_resp.recommendations if r.id == focus_entity),
-                    None,
-                )
-                if proc is not None:
-                    focus_fac = focus_fac or proc.facility_id
-                    focus_med = focus_med or proc.medicine_id
-
-        if focus_batch:
-            batch_obj = next((b for b in store.batches if b.batch_id == focus_batch), None)
-            if batch_obj is not None:
-                focus_fac = focus_fac or batch_obj.facility_id
-                focus_med = focus_med or batch_obj.medicine_id
-
-        analysis_focus = classify_analysis_focus(request.context_type, request.question)
-        medicines_map = store.medicines
-        facilities_list = list(store.facilities)
-        scenario_id = store.scenario
-        as_of_date = store.as_of_date
-
-    # Include matching medicine facts across peer facilities when medicine is known
-    # so cross-facility donors and expiring stock appear alongside shortage clinics.
-    relevant_forecasts = [
-        GroundedForecastFact(
-            facility_id=fc.facility_id,
-            facility_name=fc.facility_name,
-            medicine_id=fc.medicine_id,
-            medicine_name=fc.medicine_name,
-            current_stock=fc.current_stock,
-            avg_daily_consumption=fc.avg_daily_consumption,
-            recent_14d_avg=fc.recent_14d_avg,
-            consumption_trend=fc.consumption_trend,
-            days_to_stockout=fc.days_to_stockout,
-            predicted_stockout_date=fc.predicted_stockout_date,
-            risk_level=fc.risk_level,
-            confidence=fc.confidence,
-            lead_time_days=medicines_map[fc.medicine_id].lead_time_days,
-            unit_cost_usd=medicines_map[fc.medicine_id].unit_cost_usd,
-        )
-        for fc in forecast_resp.forecasts
-        if fc.medicine_id in medicines_map
-        and (not focus_med or fc.medicine_id == focus_med)
-        and (
-            focus_med
-            or not focus_fac
-            or fc.facility_id == focus_fac
-        )
-    ][:12]
-
-    relevant_expiry = [
-        GroundedExpiryFact(
-            batch_id=eb.batch_id,
-            facility_id=eb.facility_id,
-            facility_name=eb.facility_name,
-            medicine_id=eb.medicine_id,
-            medicine_name=eb.medicine_name,
-            quantity=eb.quantity,
-            expiry_date=eb.expiry_date,
-            days_to_expiry=eb.days_to_expiry,
-            projected_usage_before_expiry=eb.projected_usage_before_expiry,
-            units_likely_to_expire=eb.units_likely_to_expire,
-            estimated_wastage_value_usd=eb.estimated_wastage_value_usd,
-        )
-        for eb in expiry_resp.batches
-        if (not focus_med or eb.medicine_id == focus_med)
-        and (
-            focus_med
-            or not focus_fac
-            or eb.facility_id == focus_fac
-        )
-    ][:10]
-
-    relevant_proposals: list[GroundedProposalFact] = []
-    for p in proposals:
-        if focus_entity and p.id == focus_entity:
-            pass
-        elif (focus_med and p.medicine != focus_med) or (focus_fac and p.from_facility != focus_fac and p.to_facility != focus_fac):
-            continue
-        safety_check = next(
-            (c.detail for c in p.constraint_checks if c.id == "donor_safety_stock"),
-            "Safety stock verified",
-        )
-        relevant_proposals.append(
-            GroundedProposalFact(
-                id=p.id,
-                from_facility=p.from_facility,
-                from_facility_name=p.from_facility_name,
-                to_facility=p.to_facility,
-                to_facility_name=p.to_facility_name,
-                medicine_id=p.medicine,
-                medicine_name=p.medicine_name,
-                batch_id=p.batch_id,
-                quantity=p.quantity,
-                distance_km=p.distance_km,
-                transit_hours=p.transit_hours,
-                expiry_benefit=p.expiry_benefit,
-                status=p.status,
-                donor_safety_stock=safety_check,
-                cold_chain_verified=p.cold_chain_verified,
-            )
-        )
-    relevant_proposals = relevant_proposals[:8]
-
-    relevant_procurement = [
-        GroundedProcurementFact(
-            id=r.id,
-            facility_id=r.facility_id,
-            facility_name=r.facility_name,
-            medicine_id=r.medicine_id,
-            medicine_name=r.medicine_name,
-            current_stock=r.current_stock,
-            effective_stock_after_transfers=r.effective_stock_after_transfers,
-            reorder_point=r.reorder_point,
-            recommended_quantity=r.recommended_quantity,
-            order_by_date=r.order_by_date,
-            lead_time_days=r.lead_time_days,
-            urgency=r.urgency,
-            urgent=r.urgent,
-        )
-        for r in procurement_resp.recommendations
-        if (not focus_med or r.medicine_id == focus_med)
-        and (not focus_fac or r.facility_id == focus_fac)
-    ][:8]
-
-    relevant_skipped = [
-        GroundedSkippedProcurementFact(
-            facility_id=s.facility_id,
-            medicine_id=s.medicine_id,
-            current_stock=s.current_stock,
-            incoming_transfer_units=s.incoming_transfer_units,
-            reorder_point=s.reorder_point,
-            reason=s.reason,
-        )
-        for s in procurement_resp.skipped_recommendations
-        if (not focus_med or s.medicine_id == focus_med)
-        and (not focus_fac or s.facility_id == focus_fac)
-    ][:6]
-
-    facts = GroundedSupplyFacts(
-        scenario=scenario_id,
-        as_of_date=as_of_date.isoformat(),
-        context_type=request.context_type,
-        analysis_focus=analysis_focus,
-        focus_facility_id=focus_fac,
-        focus_medicine_id=focus_med,
-        focus_batch_id=focus_batch,
-        focus_entity_id=focus_entity,
-        facilities=[
-            GroundedFacilityFact(
-                facility_id=f.facility_id,
-                name=f.name,
-                facility_type=f.facility_type,
-                cold_chain=f.cold_chain,
-            )
-            for f in facilities_list
-        ],
-        forecasts=relevant_forecasts,
-        expiring_batches=relevant_expiry,
-        redistribution_proposals=relevant_proposals,
-        procurement_recommendations=relevant_procurement,
-        skipped_procurement=relevant_skipped,
-    )
-    return facts, analysis_focus
-
-
-def _direction_for_trend(trend: str) -> Literal["up", "down", "neutral"]:
-    if trend == "increasing":
-        return "up"
-    if trend == "decreasing":
-        return "down"
-    return "neutral"
-
-
-def build_rule_based_explanation(
-    facts: GroundedSupplyFacts,
-    *,
-    generated_at: str | None = None,
-) -> ExplainResponse:
-    """
-    Deterministic, schema-identical fallback explanation grounded strictly in
-    computed metrics (`source = "rules"`).
-    """
-    ts_iso = (
-        generated_at
-        or datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    )
-
-    # Identify primary target forecast (requested focus facility/medicine, or most urgent).
-    primary_fc: GroundedForecastFact | None = None
-    if facts.focus_facility_id and facts.focus_medicine_id:
-        primary_fc = next(
-            (
-                fc
-                for fc in facts.forecasts
-                if fc.facility_id == facts.focus_facility_id
-                and fc.medicine_id == facts.focus_medicine_id
-            ),
-            None,
-        )
-    elif facts.focus_facility_id:
-        fac_fcs = [
-            fc for fc in facts.forecasts if fc.facility_id == facts.focus_facility_id
-        ]
-        primary_fc = fac_fcs[0] if fac_fcs else None
-    if primary_fc is None and facts.forecasts:
-        primary_fc = facts.forecasts[0]
-
-    matching_proposals = [
-        p
-        for p in facts.redistribution_proposals
-        if (
-            (not facts.focus_facility_id or p.to_facility == facts.focus_facility_id or p.from_facility == facts.focus_facility_id)
-            and (not facts.focus_medicine_id or p.medicine_id == facts.focus_medicine_id)
-        )
-    ]
-    top_prop = matching_proposals[0] if matching_proposals else (
-        facts.redistribution_proposals[0] if facts.redistribution_proposals else None
-    )
-
-    matching_expiry = [
-        eb
-        for eb in facts.expiring_batches
-        if (
-            eb.units_likely_to_expire > 0
-            and (not facts.focus_medicine_id or eb.medicine_id == facts.focus_medicine_id)
-        )
-    ]
-    top_exp = matching_expiry[0] if matching_expiry else (
-        facts.expiring_batches[0] if facts.expiring_batches else None
-    )
-
-    matching_proc = [
-        r
-        for r in facts.procurement_recommendations
-        if (
-            (not facts.focus_facility_id or r.facility_id == facts.focus_facility_id)
-            and (not facts.focus_medicine_id or r.medicine_id == facts.focus_medicine_id)
-        )
-    ]
-    top_proc = matching_proc[0] if matching_proc else (
-        facts.procurement_recommendations[0]
-        if facts.procurement_recommendations
-        else None
-    )
-    matching_skipped = [
-        s
-        for s in facts.skipped_procurement
-        if (
-            (not facts.focus_facility_id or s.facility_id == facts.focus_facility_id)
-            and (not facts.focus_medicine_id or s.medicine_id == facts.focus_medicine_id)
-        )
-    ]
-
-    affected_facilities: list[AffectedFacility] = []
-    seen_fac_ids: set[str] = set()
-    recommended_actions: list[RecommendedAction] = []
-    factors: list[ExplainFactor] = []
-
-    if primary_fc is not None:
-        days_text = (
-            f"{primary_fc.days_to_stockout:.1f} days"
-            if primary_fc.days_to_stockout is not None
-            else "no near-term stockout"
-        )
-        summary_parts: list[str] = [
-            f"{primary_fc.facility_name} holds {primary_fc.current_stock} units of "
-            f"{primary_fc.medicine_name} ({days_text} cover at "
-            f"{primary_fc.avg_daily_consumption:.2f} units/day, {primary_fc.risk_level} risk)."
-        ]
-        why_parts: list[str] = [
-            f"At {primary_fc.facility_name}, current inventory of {primary_fc.medicine_name} is "
-            f"{primary_fc.current_stock} units against an EWMA demand forecast of "
-            f"{primary_fc.avg_daily_consumption:.2f} units/day "
-            f"(14-day average: {primary_fc.recent_14d_avg:.2f}/day, "
-            f"trend: {primary_fc.consumption_trend}), projecting "
-            + (
-                f"stockout in {primary_fc.days_to_stockout:.1f} days "
-                f"({primary_fc.predicted_stockout_date})."
-                if primary_fc.days_to_stockout is not None
-                else "stable supply above the 14-day threshold."
-            )
-        ]
-
-        role = (
-            "shortage_recipient"
-            if primary_fc.risk_level in {"critical", "high", "medium"}
-            else "monitored_facility"
-        )
-        affected_facilities.append(
-            AffectedFacility(
-                facility_id=primary_fc.facility_id,
-                facility_name=primary_fc.facility_name,
-                role=role,
-                impact=(
-                    f"{primary_fc.risk_level.capitalize()} risk ({days_text} remaining) "
-                    f"with {primary_fc.current_stock} units on hand."
-                ),
-            )
-        )
-        seen_fac_ids.add(primary_fc.facility_id)
-
-        factors.append(
-            ExplainFactor(
-                name=f"{primary_fc.facility_name} Cover Horizon",
-                label=f"{primary_fc.facility_name} Cover Horizon",
-                value=f"{days_text} ({primary_fc.risk_level})",
-                impact="negative"
-                if primary_fc.risk_level in {"critical", "high"}
-                else "neutral",
-                direction="down"
-                if primary_fc.days_to_stockout is not None
-                and primary_fc.days_to_stockout <= 7.0
-                else _direction_for_trend(primary_fc.consumption_trend),
-                weight=0.42,
-            )
-        )
-    else:
-        summary_parts = [
-            f"Network snapshot as of {facts.as_of_date} across {len(facts.facilities)} "
-            f"facilities ({len(facts.redistribution_proposals)} transfer proposals, "
-            f"{len(facts.procurement_recommendations)} procurement orders)."
-        ]
-        why_parts = [
-            f"Evaluated {len(facts.forecasts)} facility-medicine pairs as of {facts.as_of_date}."
-        ]
-
-    if top_prop is not None:
-        summary_parts.append(
-            f"Proposal {top_prop.id} transfers {top_prop.quantity} units from "
-            f"{top_prop.from_facility_name} to {top_prop.to_facility_name}"
-            + (
-                f", saving {top_prop.expiry_benefit} expiring units."
-                if top_prop.expiry_benefit > 0
-                else "."
-            )
-        )
-        why_parts.append(
-            f"Peer transfer {top_prop.id} moves {top_prop.quantity} units of "
-            f"{top_prop.medicine_name} (batch {top_prop.batch_id}) from "
-            f"{top_prop.from_facility_name} in {top_prop.transit_hours:.1f}h "
-            f"({top_prop.distance_km:.1f} km); {top_prop.donor_safety_stock}"
-            + (
-                f" and prevents {top_prop.expiry_benefit} units from expiring unused."
-                if top_prop.expiry_benefit > 0
-                else "."
-            )
-        )
-        if top_prop.from_facility not in seen_fac_ids:
-            affected_facilities.append(
-                AffectedFacility(
-                    facility_id=top_prop.from_facility,
-                    facility_name=top_prop.from_facility_name,
-                    role="surplus_donor",
-                    impact=(
-                        f"Can dispatch {top_prop.quantity} units (batch {top_prop.batch_id}); "
-                        f"{top_prop.donor_safety_stock}"
-                        + (
-                            f", preventing {top_prop.expiry_benefit} expiring units."
-                            if top_prop.expiry_benefit > 0
-                            else "."
-                        )
-                    ),
-                )
-            )
-            seen_fac_ids.add(top_prop.from_facility)
-        if top_prop.to_facility not in seen_fac_ids:
-            affected_facilities.append(
-                AffectedFacility(
-                    facility_id=top_prop.to_facility,
-                    facility_name=top_prop.to_facility_name,
-                    role="shortage_recipient",
-                    impact=f"Receives {top_prop.quantity} units via {top_prop.id}.",
-                )
-            )
-            seen_fac_ids.add(top_prop.to_facility)
-
-        recommended_actions.append(
-            RecommendedAction(
-                action_type="redistribution",
-                priority="immediate",
-                title=(
-                    f"Review transfer {top_prop.id}: {top_prop.quantity} units of "
-                    f"{top_prop.medicine_name} ({top_prop.from_facility} -> {top_prop.to_facility})"
-                ),
-                detail=(
-                    f"{top_prop.transit_hours:.1f}h road transit ({top_prop.distance_km:.1f} km) "
-                    f"from batch {top_prop.batch_id}; {top_prop.donor_safety_stock}."
-                ),
-                reference_id=top_prop.id,
-            )
-        )
-        factors.append(
-            ExplainFactor(
-                name="Peer Redistribution Benefit",
-                label="Peer Redistribution Benefit",
-                value=(
-                    f"{top_prop.quantity} units in {top_prop.transit_hours:.1f}h "
-                    f"({top_prop.expiry_benefit} expiring saved)"
-                ),
-                impact="positive",
-                direction="up",
-                weight=0.33,
-            )
-        )
-
-    if top_exp is not None and top_exp.units_likely_to_expire > 0:
-        why_parts.append(
-            f"FEFO expiry analysis flags batch {top_exp.batch_id} at "
-            f"{top_exp.facility_name} ({top_exp.quantity} units expiring "
-            f"{top_exp.expiry_date}, {top_exp.days_to_expiry}d remaining) with "
-            f"{top_exp.units_likely_to_expire} units likely to expire unused "
-            f"(${top_exp.estimated_wastage_value_usd:.2f} risk)."
-        )
-        if top_exp.facility_id not in seen_fac_ids:
-            affected_facilities.append(
-                AffectedFacility(
-                    facility_id=top_exp.facility_id,
-                    facility_name=top_exp.facility_name,
-                    role="expiry_risk_holder",
-                    impact=(
-                        f"Batch {top_exp.batch_id} has {top_exp.units_likely_to_expire} "
-                        f"units at risk of expiring in {top_exp.days_to_expiry} days."
-                    ),
-                )
-            )
-            seen_fac_ids.add(top_exp.facility_id)
-        factors.append(
-            ExplainFactor(
-                name="FEFO Expiry Exposure",
-                label="FEFO Expiry Exposure",
-                value=(
-                    f"{top_exp.units_likely_to_expire} units in {top_exp.batch_id} "
-                    f"({top_exp.days_to_expiry}d left)"
-                ),
-                impact="negative" if top_prop is None else "positive",
-                direction="down",
-                weight=0.25,
-            )
-        )
-        if top_prop is None:
-            recommended_actions.append(
-                RecommendedAction(
-                    action_type="expiry_mitigation",
-                    priority="high",
-                    title=(
-                        f"Prioritise FEFO usage for batch {top_exp.batch_id} at "
-                        f"{top_exp.facility_name}"
-                    ),
-                    detail=(
-                        f"{top_exp.units_likely_to_expire} units likely to expire by "
-                        f"{top_exp.expiry_date}."
-                    ),
-                    reference_id=top_exp.batch_id,
-                )
-            )
-
-    if top_proc is not None:
-        why_parts.append(
-            f"Procurement engine recommends ordering {top_proc.recommended_quantity} units "
-            f"of {top_proc.medicine_name} for {top_proc.facility_name} by "
-            f"{top_proc.order_by_date} (reorder point {top_proc.reorder_point}, "
-            f"lead time {top_proc.lead_time_days}d)."
-        )
-        recommended_actions.append(
-            RecommendedAction(
-                action_type="procurement",
-                priority="immediate" if top_proc.urgent else "high",
-                title=(
-                    f"Order {top_proc.recommended_quantity} units of "
-                    f"{top_proc.medicine_name} for {top_proc.facility_name}"
-                ),
-                detail=(
-                    f"Order by {top_proc.order_by_date} to cover {top_proc.lead_time_days}d "
-                    f"supplier lead time (effective stock {top_proc.effective_stock_after_transfers} "
-                    f"< ROP {top_proc.reorder_point})."
-                ),
-                reference_id=top_proc.id,
-            )
-        )
-    elif matching_skipped:
-        skip_item = matching_skipped[0]
-        why_parts.append(skip_item.reason)
-        factors.append(
-            ExplainFactor(
-                name="Supplier Order Offset",
-                label="Supplier Order Offset",
-                value=(
-                    f"+{skip_item.incoming_transfer_units} incoming covers "
-                    f"{skip_item.reorder_point} ROP"
-                ),
-                impact="positive",
-                direction="up",
-                weight=0.2,
-            )
-        )
-
-    if not recommended_actions:
-        recommended_actions.append(
-            RecommendedAction(
-                action_type="monitoring",
-                priority="medium",
-                title="Continue routine FEFO inventory monitoring",
-                detail=(
-                    "Stock levels are covered without immediate stockout or transfer gaps; "
-                    "authorised personnel should review upcoming consumption updates."
-                ),
-                reference_id=facts.focus_facility_id,
-            )
-        )
-
-    if not factors:
-        factors.append(
-            ExplainFactor(
-                name="Network Stock Balance",
-                label="Network Stock Balance",
-                value=f"{len(facts.facilities)} facilities evaluated",
-                impact="neutral",
-                direction="neutral",
-                weight=1.0,
-            )
-        )
-
-    why_parts.append(_EXPLAIN_DISCLAIMER)
-
-    avg_conf = (
-        round(
-            sum(f.confidence for f in facts.forecasts[:3])
-            / max(1, len(facts.forecasts[:3])),
-            2,
-        )
-        if facts.forecasts
-        else 0.78
-    )
-    confidence = max(0.0, min(1.0, primary_fc.confidence if primary_fc else avg_conf))
-
-    # Ensure normalized weights & strict order for display
-    factors.sort(key=lambda item: -item.weight)
-
-    return ExplainResponse(
-        summary=" ".join(summary_parts),
-        why_it_happens=" ".join(why_parts),
-        affected_facilities=affected_facilities,
-        recommended_actions=recommended_actions,
-        confidence=confidence,
-        factors=factors,
-        source="rules",
-        generated_at=ts_iso,
+    """Collect validated supply facts for the requested explanation context."""
+    return collect_grounded_facts(
+        store, request, settings=settings, thresholds=thresholds
     )
 
 
@@ -815,7 +174,7 @@ def _invoke_gemini_sync(
         ),
     )
     thinking_cfg = (
-        types.ThinkingConfig(thinking_level="MINIMAL")
+        types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL)
         if model_name.startswith("gemini-3")
         else None
     )
@@ -839,19 +198,15 @@ def _invoke_gemini_sync(
     return _GeminiExplainPayload.model_validate(parsed_json)
 
 
-def _to_validated_explain_response(
-    payload: _GeminiExplainPayload,
-    *,
+def _validate_affected_facilities(
+    raw_items: list[Any],
     allowed_facility_ids: set[str],
-    allowed_reference_ids: set[str],
-    generated_at: str,
-) -> ExplainResponse:
-    """Convert and verify structured Gemini output against known IDs & safety rules."""
-    clean_affected: list[AffectedFacility] = []
-    for af in payload.affected_facilities:
+) -> list[AffectedFacility]:
+    clean: list[AffectedFacility] = []
+    for af in raw_items:
         if af.facility_id not in allowed_facility_ids:
             raise ValueError(f"Unrecognized facility_id '{af.facility_id}' from model.")
-        clean_affected.append(
+        clean.append(
             AffectedFacility(
                 facility_id=af.facility_id,
                 facility_name=af.facility_name,
@@ -859,16 +214,18 @@ def _to_validated_explain_response(
                 impact=af.impact,
             )
         )
+    return clean
 
-    why_text = payload.why_it_happens.strip()
-    if "authorised personnel" not in why_text.lower() and "authorized personnel" not in why_text.lower():
-        why_text = f"{why_text.rstrip('. ')}. {_EXPLAIN_DISCLAIMER}"
 
-    actions: list[RecommendedAction] = []
-    for act in payload.recommended_actions:
+def _validate_recommended_actions(
+    raw_actions: list[Any],
+    allowed_reference_ids: set[str],
+) -> list[RecommendedAction]:
+    clean: list[RecommendedAction] = []
+    for act in raw_actions:
         if act.reference_id and act.reference_id not in allowed_reference_ids:
             raise ValueError(f"Unrecognized reference_id '{act.reference_id}' from model.")
-        actions.append(
+        clean.append(
             RecommendedAction(
                 action_type=act.action_type,
                 priority=act.priority,
@@ -877,59 +234,64 @@ def _to_validated_explain_response(
                 reference_id=act.reference_id,
             )
         )
-    factors = [
-        ExplainFactor(
-            label=(f.label or f.name).strip(),
-            name=(f.name or f.label).strip(),
-            value=f.value.strip(),
-            impact=f.impact,
-            direction=f.direction,
-            weight=round(max(0.0, min(1.0, float(f.weight))), 2),
-        )
-        for f in payload.factors
-    ]
-    factors.sort(key=lambda item: -item.weight)
+    return clean
+
+
+def _normalize_explain_factors(raw_factors: list[Any]) -> list[ExplainFactor]:
+    return sorted(
+        (
+            ExplainFactor(
+                label=(f.label or f.name).strip(),
+                name=(f.name or f.label).strip(),
+                value=f.value.strip(),
+                impact=f.impact,
+                direction=f.direction,
+                weight=round(max(0.0, min(1.0, float(f.weight))), 2),
+            )
+            for f in raw_factors
+        ),
+        key=lambda item: -item.weight,
+    )
+
+
+def _to_validated_explain_response(
+    payload: _GeminiExplainPayload,
+    *,
+    allowed_facility_ids: set[str],
+    allowed_reference_ids: set[str],
+    generated_at: str,
+) -> ExplainResponse:
+    """Convert and verify structured Gemini output against known IDs & safety rules."""
+    why_text = payload.why_it_happens.strip()
+    lower_why = why_text.lower()
+    if "authorised personnel" not in lower_why and "authorized personnel" not in lower_why:
+        why_text = f"{why_text.rstrip('. ')}. {EXPLAIN_DISCLAIMER}"
 
     return ExplainResponse(
         summary=payload.summary.strip(),
         why_it_happens=why_text,
-        affected_facilities=clean_affected,
-        recommended_actions=actions,
+        affected_facilities=_validate_affected_facilities(
+            payload.affected_facilities, allowed_facility_ids
+        ),
+        recommended_actions=_validate_recommended_actions(
+            payload.recommended_actions, allowed_reference_ids
+        ),
         confidence=round(max(0.0, min(1.0, float(payload.confidence))), 2),
-        factors=factors,
+        factors=_normalize_explain_factors(payload.factors),
         source="ai",
         generated_at=generated_at,
     )
 
 
-async def generate_explanation(
+def _snapshot_cache_context(
     store: ScenarioStore,
     request: ExplainRequest,
-    *,
+    facts: GroundedSupplyFacts,
+    analysis_focus: AnalysisFocus,
     settings: Settings,
-    thresholds: RiskThresholds | None = None,
-    cache: ExplainMemoryCache | None = None,
-) -> ExplainResponse:
-    """
-    Generate an explainable supply-chain decision brief backed by Gemini when
-    configured and healthy, falling back deterministically to `source="rules"`.
-    """
-    effective_thresholds = thresholds or RiskThresholds(
-        critical_days=settings.risk_critical_days,
-        high_days=settings.risk_high_days,
-        medium_days=settings.risk_medium_days,
-    )
-    active_cache = cache if cache is not None else _EXPLAIN_CACHE
-
-    facts, analysis_focus = _collect_grounded_facts(
-        store,
-        request,
-        settings=settings,
-        thresholds=effective_thresholds,
-    )
-
+) -> tuple[str, set[str], set[str]]:
     with store.lock:
-        fingerprint = _compute_store_fingerprint(store)
+        fingerprint = compute_store_fingerprint(store)
         known_fac_ids = {f.facility_id for f in store.facilities}
         known_ref_ids = (
             known_fac_ids
@@ -954,47 +316,33 @@ async def generate_explanation(
             settings.gemini_model,
         ]
     )
+    return cache_key, known_fac_ids, known_ref_ids
 
-    cached = active_cache.get(cache_key)
-    if cached is not None:
-        logger.info(
-            "Explain cache hit (scenario=%s, context=%s, facility=%s, medicine=%s, source=%s)",
-            store_scenario,
-            request.context_type,
-            facts.focus_facility_id,
-            facts.focus_medicine_id,
-            cached.source,
-        )
-        return cached
 
-    generated_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-
-    if not settings.has_gemini_key:
-        result = build_rule_based_explanation(facts, generated_at=generated_at)
-        active_cache.set(cache_key, result, settings.ai_cache_ttl_seconds)
-        logger.info(
-            "Explain generated via rules (no key configured; context=%s, facility=%s, medicine=%s)",
-            request.context_type,
-            facts.focus_facility_id,
-            facts.focus_medicine_id,
-        )
-        return result
-
-    api_key = settings.gemini_api_key.get_secret_value().strip()
-    user_prompt = build_explain_user_prompt(facts)
-    # Google's REST backend rejects X-Server-Timeout < 10s, so keep server header >= 10s
-    # while enforcing the exact configured 8.0s wall-clock deadline client-side.
-    server_timeout_ms = max(10_000, math.ceil(settings.ai_timeout_seconds * 1000) + 2000)
-    deadline = time.monotonic() + settings.ai_timeout_seconds
+def _resolve_candidate_models(settings: Settings) -> list[str]:
     models_to_try: list[str] = []
     with _DEPRECATED_LOCK:
         if settings.gemini_model not in _DEPRECATED_MODELS:
             models_to_try.append(settings.gemini_model)
-    if (
-        settings.gemini_fallback_model
-        and settings.gemini_fallback_model not in models_to_try
-    ):
+    if settings.gemini_fallback_model and settings.gemini_fallback_model not in models_to_try:
         models_to_try.append(settings.gemini_fallback_model)
+    return models_to_try
+
+
+async def _try_gemini_models(
+    *,
+    facts: GroundedSupplyFacts,
+    request: ExplainRequest,
+    settings: Settings,
+    known_fac_ids: set[str],
+    known_ref_ids: set[str],
+    generated_at: str,
+) -> ExplainResponse | None:
+    api_key = settings.gemini_api_key.get_secret_value().strip()
+    user_prompt = build_explain_user_prompt(facts)
+    server_timeout_ms = max(10_000, math.ceil(settings.ai_timeout_seconds * 1000) + 2000)
+    deadline = time.monotonic() + settings.ai_timeout_seconds
+    models_to_try = _resolve_candidate_models(settings)
 
     for index, model_name in enumerate(models_to_try):
         remaining = deadline - time.monotonic()
@@ -1006,7 +354,7 @@ async def generate_explanation(
                 facts.focus_facility_id,
                 facts.focus_medicine_id,
             )
-            break
+            return None
 
         try:
             payload = await asyncio.wait_for(
@@ -1025,7 +373,6 @@ async def generate_explanation(
                 allowed_reference_ids=known_ref_ids,
                 generated_at=generated_at,
             )
-            active_cache.set(cache_key, result, settings.ai_cache_ttl_seconds)
             logger.info(
                 "Explain generated via Gemini (model=%s, context=%s, facility=%s, medicine=%s)",
                 model_name,
@@ -1041,14 +388,14 @@ async def generate_explanation(
                 model_name,
                 request.context_type,
             )
-            break
+            return None
         except (ValidationError, ValueError, json.JSONDecodeError) as exc:
             logger.warning(
                 "Gemini output failed schema validation (error=%s, context=%s); falling back to rules",
                 type(exc).__name__,
                 request.context_type,
             )
-            break
+            return None
         except Exception as exc:
             has_next = index + 1 < len(models_to_try)
             if has_next and _is_deprecated_model_not_found(exc):
@@ -1065,8 +412,85 @@ async def generate_explanation(
                 type(exc).__name__,
                 request.context_type,
             )
-            break
+            return None
+    return None
 
-    fallback_result = build_rule_based_explanation(facts, generated_at=generated_at)
-    active_cache.set(cache_key, fallback_result, settings.ai_cache_ttl_seconds)
-    return fallback_result
+
+async def generate_explanation(
+    store: ScenarioStore,
+    request: ExplainRequest,
+    *,
+    settings: Settings,
+    thresholds: RiskThresholds | None = None,
+    cache: ExplainMemoryCache | None = None,
+) -> ExplainResponse:
+    """
+    Generate an explainable supply-chain decision brief backed by Gemini when
+    configured and healthy, falling back deterministically to `source="rules"`.
+    """
+    effective_thresholds = thresholds or RiskThresholds(
+        critical_days=settings.risk_critical_days,
+        high_days=settings.risk_high_days,
+        medium_days=settings.risk_medium_days,
+    )
+    active_cache = cache if cache is not None else _EXPLAIN_CACHE
+    facts, analysis_focus = _collect_grounded_facts(
+        store,
+        request,
+        settings=settings,
+        thresholds=effective_thresholds,
+    )
+    cache_key, known_fac_ids, known_ref_ids = _snapshot_cache_context(
+        store, request, facts, analysis_focus, settings
+    )
+
+    cached = active_cache.get(cache_key)
+    if cached is not None:
+        logger.info(
+            "Explain cache hit (scenario=%s, context=%s, facility=%s, medicine=%s, source=%s)",
+            store.scenario,
+            request.context_type,
+            facts.focus_facility_id,
+            facts.focus_medicine_id,
+            cached.source,
+        )
+        return cached
+
+    generated_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    result: ExplainResponse | None = None
+    if settings.has_gemini_key:
+        result = await _try_gemini_models(
+            facts=facts,
+            request=request,
+            settings=settings,
+            known_fac_ids=known_fac_ids,
+            known_ref_ids=known_ref_ids,
+            generated_at=generated_at,
+        )
+
+    if result is None:
+        result = build_rule_based_explanation(facts, generated_at=generated_at)
+        if not settings.has_gemini_key:
+            logger.info(
+                "Explain generated via rules (no key configured; context=%s, facility=%s, medicine=%s)",
+                request.context_type,
+                facts.focus_facility_id,
+                facts.focus_medicine_id,
+            )
+
+    active_cache.set(cache_key, result, settings.ai_cache_ttl_seconds)
+    return result
+
+
+__all__ = [
+    "ExplainMemoryCache",
+    "_GeminiAffectedFacility",
+    "_GeminiExplainPayload",
+    "_GeminiFactor",
+    "_GeminiRecommendedAction",
+    "_collect_grounded_facts",
+    "_invoke_gemini_sync",
+    "build_rule_based_explanation",
+    "clear_explain_cache",
+    "generate_explanation",
+]

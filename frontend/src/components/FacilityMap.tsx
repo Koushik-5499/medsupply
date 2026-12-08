@@ -5,21 +5,21 @@ import { DataTable, type DataTableColumn } from './DataTable';
 import { EmptyState } from './EmptyState';
 import { CriticalRiskIcon, LowRiskIcon, MediumRiskIcon } from './Icons';
 
-export type FacilitySupplyStatus = 'shortage' | 'surplus' | 'balanced';
+type FacilitySupplyStatus = 'shortage' | 'surplus' | 'balanced';
 
-export interface FacilityOverviewRow {
+interface FacilityOverviewRow {
   facility: Facility;
   status: FacilitySupplyStatus;
   shortageCount: number;
   minDaysCover: number | null;
 }
 
-export interface FacilityMapProps {
+interface FacilityMapProps {
   facilities: Facility[];
   forecasts: ForecastItem[];
 }
 
-export function classifyFacilityStatus(
+function classifyFacilityStatus(
   facility: Facility,
   forecasts: ForecastItem[]
 ): FacilityOverviewRow {

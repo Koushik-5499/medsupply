@@ -11,11 +11,14 @@ import {
   YAxis,
 } from 'recharts';
 import type { ForecastItem } from '../types';
+import { collectNamedOptions } from '../utils/supplyFormatting';
+import { CHART_TOOLTIP_STYLE } from './chartTheme';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { EmptyState } from './EmptyState';
 import { RiskBadge } from './RiskBadge';
+import { SelectField } from './SelectField';
 
-export interface ForecastChartProps {
+interface ForecastChartProps {
   forecasts: ForecastItem[];
   asOfDate: string;
   selectedFacilityId: string;
@@ -39,7 +42,7 @@ function addDaysIso(isoDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function build14DayProjection(
+function build14DayProjection(
   forecast: ForecastItem,
   asOfDate: string
 ): ProjectionPoint[] {
@@ -122,29 +125,23 @@ export function ForecastChart({
 }: ForecastChartProps) {
   const [showTable, setShowTable] = useState(false);
 
-  const facilityOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const f of forecasts) {
-      if (!seen.has(f.facility_id)) {
-        seen.set(f.facility_id, f.facility_name);
-      }
-    }
-    return Array.from(seen.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.id.localeCompare(b.id));
-  }, [forecasts]);
+  const facilityOptions = useMemo(
+    () =>
+      collectNamedOptions(
+        forecasts,
+        (f) => f.facility_id,
+        (f) => f.facility_name
+      ),
+    [forecasts]
+  );
 
   const medicineOptions = useMemo(() => {
     const scoped = forecasts.filter((f) => f.facility_id === selectedFacilityId);
-    const seen = new Map<string, string>();
-    for (const f of scoped.length > 0 ? scoped : forecasts) {
-      if (!seen.has(f.medicine_id)) {
-        seen.set(f.medicine_id, f.medicine_name);
-      }
-    }
-    return Array.from(seen.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.id.localeCompare(b.id));
+    return collectNamedOptions(
+      scoped.length > 0 ? scoped : forecasts,
+      (f) => f.medicine_id,
+      (f) => f.medicine_name
+    );
   }, [forecasts, selectedFacilityId]);
 
   const activeForecast = useMemo(() => {
@@ -201,41 +198,21 @@ export function ForecastChart({
         </div>
 
         <div className="panel-controls">
-          <div className="field-group">
-            <label htmlFor="forecast-facility-select" className="field-label">
-              Facility
-            </label>
-            <select
-              id="forecast-facility-select"
-              className="field-control"
-              value={activeForecast.facility_id}
-              onChange={(e) => onSelectFacility(e.target.value)}
-            >
-              {facilityOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            id="forecast-facility-select"
+            label="Facility"
+            value={activeForecast.facility_id}
+            options={facilityOptions}
+            onChange={onSelectFacility}
+          />
 
-          <div className="field-group">
-            <label htmlFor="forecast-medicine-select" className="field-label">
-              Medicine
-            </label>
-            <select
-              id="forecast-medicine-select"
-              className="field-control"
-              value={activeForecast.medicine_id}
-              onChange={(e) => onSelectMedicine(e.target.value)}
-            >
-              {medicineOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            id="forecast-medicine-select"
+            label="Medicine"
+            value={activeForecast.medicine_id}
+            options={medicineOptions}
+            onChange={onSelectMedicine}
+          />
 
           <button
             type="button"
@@ -297,12 +274,7 @@ export function ForecastChart({
               allowDecimals={false}
             />
             <Tooltip
-              contentStyle={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-strong)',
-                borderRadius: '8px',
-                color: 'var(--text-primary)',
-              }}
+              contentStyle={CHART_TOOLTIP_STYLE}
               formatter={(value) => [`${String(value ?? 0)} units`, 'Projected Stock']}
               labelFormatter={(label, payload) => {
                 const dateStr = payload?.[0]?.payload?.date;

@@ -2,7 +2,8 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { apiClient, useApiQuery } from '../api';
 import {
   DataTable,
-  ErrorState,
+  PageErrorView,
+  PageFrame,
   RiskBadge,
   Skeleton,
   type DataTableColumn,
@@ -195,35 +196,22 @@ export function PredictionsPage() {
 
   if (error) {
     return (
-      <div className="page-stack">
-        <div className="sr-only" aria-live="polite">
-          {liveStatus}
-        </div>
-        <h1 className="page-title">Predictive Stockout & Expiry Intelligence</h1>
-        <ErrorState
-          title="Unable to load predictions"
-          message={error.message}
-          onRetry={retry}
-        />
-      </div>
+      <PageErrorView
+        pageTitle="Predictive Stockout & Expiry Intelligence"
+        errorTitle="Unable to load predictions"
+        message={error.message}
+        onRetry={retry}
+        liveText={liveStatus}
+      />
     );
   }
 
   return (
-    <div className="page-stack">
-      <div className="sr-only" aria-live="polite">
-        {liveStatus}
-      </div>
-
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Predictive Stockout & Expiry Intelligence</h1>
-          <p className="page-subtitle">
-            Urgency-ranked stockout forecasts and near-expiry batch mitigation across{' '}
-            {scenario} scenario.
-          </p>
-        </div>
-
+    <PageFrame
+      title="Predictive Stockout & Expiry Intelligence"
+      subtitle={`Urgency-ranked stockout forecasts and near-expiry batch mitigation across ${scenario} scenario.`}
+      liveText={liveStatus}
+      actions={
         <div className="page-tablist" role="tablist" aria-label="Predictions views">
           <button
             ref={predictionsTabRef}
@@ -254,8 +242,8 @@ export function PredictionsPage() {
             Expiry Risk ({data?.expiry.summary.at_risk_batches ?? 0})
           </button>
         </div>
-      </div>
-
+      }
+    >
       <div
         id="panel-predictions"
         role="tabpanel"
@@ -318,6 +306,6 @@ export function PredictionsPage() {
           )
         ) : null}
       </div>
-    </div>
+    </PageFrame>
   );
 }

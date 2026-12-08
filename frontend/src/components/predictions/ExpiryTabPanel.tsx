@@ -1,13 +1,12 @@
 import type { ExpiryResponse, ExpiryRiskBatch } from '../../types';
-import { DataTable, type DataTableColumn } from '../DataTable';
+import { createBatchIdColumn, DataTable, type DataTableColumn } from '../DataTable';
 import { RiskBadge } from '../RiskBadge';
 import { StatCard } from '../StatCard';
 import { CriticalRiskIcon, InventoryIcon, PredictionsIcon } from '../Icons';
 
-export type ExpiryActionCategory =
-  'Transfer' | 'Prioritise use' | 'Discount' | 'Return';
+type ExpiryActionCategory = 'Transfer' | 'Prioritise use' | 'Discount' | 'Return';
 
-export function classifyExpiryAction(batch: ExpiryRiskBatch): ExpiryActionCategory {
+function classifyExpiryAction(batch: ExpiryRiskBatch): ExpiryActionCategory {
   const lower = batch.suggested_action.toLowerCase();
   if (lower.includes('transfer') || lower.includes('redistribut')) {
     return 'Transfer';
@@ -29,14 +28,7 @@ export function classifyExpiryAction(batch: ExpiryRiskBatch): ExpiryActionCatego
 }
 
 const EXPIRY_COLUMNS: DataTableColumn<ExpiryRiskBatch>[] = [
-  {
-    key: 'batch_id',
-    header: 'Batch ID',
-    isRowHeader: true,
-    sortable: true,
-    sortValue: (b) => b.batch_id,
-    render: (b) => <span className="mono-code">{b.batch_id}</span>,
-  },
+  createBatchIdColumn<ExpiryRiskBatch>(),
   {
     key: 'facility',
     header: 'Facility',
@@ -94,7 +86,7 @@ const EXPIRY_COLUMNS: DataTableColumn<ExpiryRiskBatch>[] = [
   },
 ];
 
-export interface ExpiryTabPanelProps {
+interface ExpiryTabPanelProps {
   expiry: ExpiryResponse;
 }
 
