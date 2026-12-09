@@ -1,3 +1,7 @@
+"""Grounded prompt schemas, closed focus classifier, and JSON serializer."""
+
+from __future__ import annotations
+
 import json
 from typing import Literal
 
@@ -19,6 +23,21 @@ AnalysisFocus = Literal[
     "procurement",
     "network_overview",
 ]
+
+DEFAULT_CONTEXT_FOCUS: dict[ExplainContextType, AnalysisFocus] = {
+    "forecast": "stockout_risk",
+    "expiry": "expiry_wastage",
+    "redistribution": "redistribution",
+    "procurement": "procurement",
+    "network": "network_overview",
+}
+
+_FOCUS_KEYWORDS: tuple[tuple[AnalysisFocus, tuple[str, ...]], ...] = (
+    ("expiry_wastage", ("expir", "wast", "fefo", "batch")),
+    ("redistribution", ("transfer", "redistribut", "donor", "move")),
+    ("procurement", ("procure", "reorder", "order", "supplier")),
+    ("stockout_risk", ("stockout", "run out", "cover", "shortage")),
+)
 
 SYSTEM_INSTRUCTION = """You are MedSupply AI Decision Intelligence, an operational explainability assistant for simulated humanitarian healthcare supply chains.
 
@@ -152,30 +171,14 @@ class GroundedSupplyFacts(BaseModel):
 def classify_analysis_focus(
     context_type: ExplainContextType, question: str | None
 ) -> AnalysisFocus:
-    """
-    Map optional validated request parameters to a closed focus enum so free-form
-    text never enters the LLM prompt.
-    """
-    default_map: dict[ExplainContextType, AnalysisFocus] = {
-        "forecast": "stockout_risk",
-        "expiry": "expiry_wastage",
-        "redistribution": "redistribution",
-        "procurement": "procurement",
-        "network": "network_overview",
-    }
+    """Map optional request fields to a closed focus enum without echoing free text."""
     if not question:
-        return default_map[context_type]
-
+        return DEFAULT_CONTEXT_FOCUS[context_type]
     normalized = question.lower()
-    if any(token in normalized for token in ("expir", "wast", "fefo", "batch")):
-        return "expiry_wastage"
-    if any(token in normalized for token in ("transfer", "redistribut", "donor", "move")):
-        return "redistribution"
-    if any(token in normalized for token in ("procure", "reorder", "order", "supplier")):
-        return "procurement"
-    if any(token in normalized for token in ("stockout", "run out", "cover", "shortage")):
-        return "stockout_risk"
-    return default_map[context_type]
+    for focus, tokens in _FOCUS_KEYWORDS:
+        if any(token in normalized for token in tokens):
+            return focus
+    return DEFAULT_CONTEXT_FOCUS[context_type]
 
 
 def build_explain_user_prompt(facts: GroundedSupplyFacts) -> str:
@@ -186,4 +189,3 @@ def build_explain_user_prompt(facts: GroundedSupplyFacts) -> str:
         "structured JSON explanation strictly grounded in these facts.\n"
         f"<facts>\n{serialized}\n</facts>"
     )
-

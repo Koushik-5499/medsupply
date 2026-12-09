@@ -64,6 +64,19 @@ class PairProcurementInput:
     urgency_filter: ProcurementUrgency | None
 
 
+@dataclass(frozen=True, slots=True)
+class _RecommendationMetrics:
+    lead_time: int
+    target_cover_days: int
+    reorder_point: int
+    effective_stock: int
+    recommended_qty: int
+    effective_days_cover: float
+    is_urgent: bool
+    rec_urgency: ProcurementUrgency
+    order_by: str
+
+
 def round_up_to_pack(quantity: float, pack_size: int) -> int:
     """Round a positive floating-point quantity up to the supplier pack multiple."""
     if quantity <= 0:
@@ -127,21 +140,46 @@ def _maybe_skipped_procurement(
     )
 
 
-def _build_lead_clause(
-    *,
-    is_urgent: bool,
-    effective_days_cover: float,
-    lead_time: int,
-    order_by: str,
-) -> str:
-    if is_urgent:
-        return (
-            f"URGENT: effective cover ({effective_days_cover:.1f}d) runs out "
-            f"before {lead_time}d supplier lead time."
-        )
-    return (
-        f"Order by {order_by} ahead of {lead_time}d supplier lead time "
-        f"({effective_days_cover:.1f}d effective cover)."
+def _assemble_recommendation(
+    params: PairProcurementInput,
+    m: _RecommendationMetrics,
+) -> ProcurementRecommendation:
+    fc = params.fc
+    cfg = params.cfg
+    transfer_clause = (
+        f" + {params.incoming_units} pending incoming"
+        if params.incoming_units > 0
+        else ""
+    )
+    lead_clause = (
+        f"URGENT: effective cover ({m.effective_days_cover:.1f}d) runs out "
+        f"before {m.lead_time}d supplier lead time."
+        if m.is_urgent
+        else f"Order by {m.order_by} ahead of {m.lead_time}d supplier lead time ({m.effective_days_cover:.1f}d effective cover)."
+    )
+    return ProcurementRecommendation(
+        id=PROVISIONAL_PROC_ID,
+        facility_id=fc.facility_id,
+        facility_name=fc.facility_name,
+        medicine_id=fc.medicine_id,
+        medicine_name=fc.medicine_name,
+        current_stock=fc.current_stock,
+        effective_stock_after_transfers=m.effective_stock,
+        avg_daily_consumption=fc.avg_daily_consumption,
+        reorder_point=m.reorder_point,
+        recommended_quantity=m.recommended_qty,
+        order_by_date=m.order_by,
+        lead_time_days=m.lead_time,
+        safety_stock_days=cfg.safety_stock_days,
+        target_cover_days=m.target_cover_days,
+        urgency=m.rec_urgency,
+        urgent=m.is_urgent,
+        estimated_cost_usd=round(m.recommended_qty * params.med.unit_cost_usd, 2),
+        notes=(
+            f"Stock {fc.current_stock}{transfer_clause} is below reorder point "
+            f"{m.reorder_point} at {fc.avg_daily_consumption:.2f}/day. {lead_clause} "
+            f"Quantity covers {m.target_cover_days}d cycle rounded to {cfg.pack_size}-unit packs."
+        ),
     )
 
 
@@ -150,9 +188,8 @@ def evaluate_pair_procurement(
 ) -> ProcurementRecommendation | SkippedProcurement | None:
     """Evaluate whether a facility-medicine pair needs a supplier reorder or skip notice."""
     fc = params.fc
-    med = params.med
     cfg = params.cfg
-    lead_time = max(LEAD_MIN_DAYS, med.lead_time_days)
+    lead_time = max(LEAD_MIN_DAYS, params.med.lead_time_days)
     target_cover_days = lead_time + cfg.review_period_days
     reorder_point = math.ceil(fc.avg_daily_consumption * (lead_time + cfg.safety_stock_days))
     effective_stock = fc.current_stock + params.incoming_units
@@ -160,8 +197,9 @@ def evaluate_pair_procurement(
     if effective_stock >= reorder_point:
         return _maybe_skipped_procurement(params, reorder_point)
 
-    raw_recommended = fc.avg_daily_consumption * target_cover_days - effective_stock
-    recommended_qty = round_up_to_pack(raw_recommended, cfg.pack_size)
+    recommended_qty = round_up_to_pack(
+        fc.avg_daily_consumption * target_cover_days - effective_stock, cfg.pack_size
+    )
     if recommended_qty <= 0:
         return None
 
@@ -174,39 +212,15 @@ def evaluate_pair_procurement(
     if params.urgency_filter and rec_urgency != params.urgency_filter:
         return None
 
-    order_by = (params.as_of_date + timedelta(days=offset_days)).isoformat()
-    transfer_clause = (
-        f" + {params.incoming_units} pending incoming"
-        if params.incoming_units > 0
-        else ""
-    )
-    lead_clause = _build_lead_clause(
-        is_urgent=is_urgent,
-        effective_days_cover=effective_days_cover,
+    metrics = _RecommendationMetrics(
         lead_time=lead_time,
-        order_by=order_by,
-    )
-    return ProcurementRecommendation(
-        id=PROVISIONAL_PROC_ID,
-        facility_id=fc.facility_id,
-        facility_name=fc.facility_name,
-        medicine_id=fc.medicine_id,
-        medicine_name=fc.medicine_name,
-        current_stock=fc.current_stock,
-        effective_stock_after_transfers=effective_stock,
-        avg_daily_consumption=fc.avg_daily_consumption,
-        reorder_point=reorder_point,
-        recommended_quantity=recommended_qty,
-        order_by_date=order_by,
-        lead_time_days=lead_time,
-        safety_stock_days=cfg.safety_stock_days,
         target_cover_days=target_cover_days,
-        urgency=rec_urgency,
-        urgent=is_urgent,
-        estimated_cost_usd=round(recommended_qty * med.unit_cost_usd, 2),
-        notes=(
-            f"Stock {fc.current_stock}{transfer_clause} is below reorder point "
-            f"{reorder_point} at {fc.avg_daily_consumption:.2f}/day. {lead_clause} "
-            f"Quantity covers {target_cover_days}d cycle rounded to {cfg.pack_size}-unit packs."
-        ),
+        reorder_point=reorder_point,
+        effective_stock=effective_stock,
+        recommended_qty=recommended_qty,
+        effective_days_cover=effective_days_cover,
+        is_urgent=is_urgent,
+        rec_urgency=rec_urgency,
+        order_by=(params.as_of_date + timedelta(days=offset_days)).isoformat(),
     )
+    return _assemble_recommendation(params, metrics)

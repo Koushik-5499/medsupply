@@ -1,3 +1,5 @@
+"""Network facility metadata and distance matrix HTTP routes."""
+
 from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies import get_repository, get_risk_thresholds

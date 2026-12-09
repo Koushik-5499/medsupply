@@ -1,3 +1,5 @@
+"""Inter-facility redistribution proposal and decision HTTP routes."""
+
 from fastapi import APIRouter, Depends, Path, Query, Request
 
 from app.api.dependencies import IdentifierQuery, get_repository, get_risk_thresholds
@@ -16,6 +18,8 @@ from app.models.analytics import (
 from app.models.common import ProposalStatus, ScenarioId
 from app.services.forecasting import RiskThresholds
 from app.services.redistribution import (
+    ProposalDecisionOptions,
+    RedistributionQuery,
     apply_redistribution_decision,
     build_redistribution_response,
 )
@@ -42,10 +46,12 @@ async def get_redistribution(
     store = repo.get_store(scenario)
     return build_redistribution_response(
         store,
-        status_filter=status_filter,
-        facility_id=facility_id,
-        medicine_id=medicine_id,
-        thresholds=thresholds,
+        RedistributionQuery(
+            status_filter=status_filter,
+            facility_id=facility_id,
+            medicine_id=medicine_id,
+            thresholds=thresholds,
+        ),
     )
 
 
@@ -70,6 +76,6 @@ async def decide_redistribution(
         store,
         id,
         payload,
-        thresholds=thresholds,
+        ProposalDecisionOptions(thresholds=thresholds),
     )
 

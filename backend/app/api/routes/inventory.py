@@ -1,3 +1,5 @@
+"""Inventory listing and CSV upload HTTP routes."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile

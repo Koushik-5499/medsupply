@@ -21,7 +21,8 @@ from app.api.routes import (
     redistribution,
 )
 from app.core.config import Settings, get_settings
-from app.core.exceptions import ResourceNotFoundError, register_exception_handlers
+from app.core.error_handlers import register_exception_handlers
+from app.core.exceptions import ResourceNotFoundError
 from app.core.logging import configure_logging
 from app.core.security import SecurityHeadersMiddleware, configure_limiter
 from app.data.repository import InMemorySupplyRepository

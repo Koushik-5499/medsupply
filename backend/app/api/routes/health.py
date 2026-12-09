@@ -1,3 +1,5 @@
+"""Service readiness and runtime capability HTTP routes."""
+
 from fastapi import APIRouter, Depends
 
 from app.api.dependencies import get_app_settings, get_repository

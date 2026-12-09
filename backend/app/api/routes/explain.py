@@ -1,3 +1,5 @@
+"""Explainable AI supply-chain decision support routes."""
+
 from fastapi import APIRouter, Depends, Request
 
 from app.api.dependencies import get_app_settings, get_repository, get_risk_thresholds
@@ -5,7 +7,7 @@ from app.core.config import Settings
 from app.core.security import explain_rate_limit, limiter, verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import ExplainRequest, ExplainResponse
-from app.services.ai_explainer import generate_explanation
+from app.services.ai_explainer import ExplainOptions, generate_explanation
 from app.services.forecasting import RiskThresholds
 
 router = APIRouter(tags=["AI Insights"], dependencies=[Depends(verify_api_secret)])
@@ -29,7 +31,7 @@ async def explain_decision(
     return await generate_explanation(
         store,
         payload,
-        settings=settings,
-        thresholds=thresholds,
+        settings,
+        ExplainOptions(thresholds=thresholds),
     )
 

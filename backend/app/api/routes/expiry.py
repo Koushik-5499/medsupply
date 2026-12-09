@@ -1,3 +1,5 @@
+"""Expiry simulation and wastage alert HTTP routes."""
+
 from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies import (

@@ -1,4 +1,4 @@
-"""Structured Gemini API client, schema guards, and model-fallback execution."""
+"""Structured Gemini API client and model-fallback execution."""
 
 from __future__ import annotations
 
@@ -8,78 +8,51 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.models.analytics import (
-    AffectedFacility,
-    ExplainFactor,
-    ExplainRequest,
-    ExplainResponse,
-    RecommendedAction,
+from app.models.analytics import ExplainResponse
+from app.services.gemini_schemas import (
+    GeminiAffectedFacility,
+    GeminiAttemptConfig,
+    GeminiExplainPayload,
+    GeminiFactor,
+    GeminiRecommendedAction,
+    GeminiRequestContext,
+    GeminiValidationError,
+    to_validated_explain_response,
 )
-from app.models.common import FactorImpact
-from app.services.explain_rules import EXPLAIN_DISCLAIMER
 from app.services.prompts import (
     SYSTEM_INSTRUCTION,
-    GroundedSupplyFacts,
     build_explain_user_prompt,
 )
+
+__all__ = [
+    "GeminiAffectedFacility",
+    "GeminiExplainPayload",
+    "GeminiFactor",
+    "GeminiRecommendedAction",
+    "GeminiRequestContext",
+    "clear_deprecated_models",
+    "invoke_gemini_sync",
+    "try_gemini_models",
+]
 
 logger = logging.getLogger("medsupply")
 
 _DEPRECATED_MODELS: set[str] = set()
 _DEPRECATED_LOCK = threading.Lock()
 
-
-class GeminiAffectedFacility(BaseModel):
-    """Structured affected-facility item returned by Gemini."""
-
-    facility_id: str
-    facility_name: str
-    role: str
-    impact: str
-
-
-class GeminiRecommendedAction(BaseModel):
-    """Structured recommended-action item returned by Gemini."""
-
-    action_type: Literal[
-        "redistribution", "procurement", "expiry_mitigation", "monitoring"
-    ]
-    priority: Literal["immediate", "high", "medium"]
-    title: str
-    detail: str
-    reference_id: str | None = None
-
-
-class GeminiFactor(BaseModel):
-    """Structured explanatory factor weight returned by Gemini."""
-
-    name: str
-    label: str
-    value: str
-    impact: FactorImpact
-    direction: Literal["up", "down", "neutral"]
-    weight: float = Field(ge=0.0, le=1.0)
-
-
-class GeminiExplainPayload(BaseModel):
-    """Strict structured JSON schema requested from Gemini."""
-
-    summary: str = Field(min_length=10, max_length=700)
-    why_it_happens: str = Field(min_length=10, max_length=1800)
-    affected_facilities: list[GeminiAffectedFacility]
-    recommended_actions: list[GeminiRecommendedAction] = Field(min_length=1)
-    confidence: float = Field(ge=0.0, le=1.0)
-    factors: list[GeminiFactor] = Field(min_length=1)
+GEMINI_MIN_TIMEOUT_MS = 10_000
+GEMINI_TIMEOUT_BUFFER_MS = 2_000
+MS_PER_SECOND = 1000
+GEMINI_DEADLINE_FLOOR_SECONDS = 0.1
+GEMINI_TEMPERATURE = 0.1
 
 
 def clear_deprecated_models() -> None:
@@ -131,7 +104,7 @@ def invoke_gemini_sync(
         contents=user_prompt,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION,
-            temperature=0.1,
+            temperature=GEMINI_TEMPERATURE,
             response_mime_type="application/json",
             response_schema=GeminiExplainPayload,
             thinking_config=thinking_cfg,
@@ -141,109 +114,32 @@ def invoke_gemini_sync(
         return GeminiExplainPayload.model_validate(response.parsed)
     raw_text = getattr(response, "text", None)
     if not raw_text:
-        raise ValueError("Empty response body returned by Gemini model.")
+        raise GeminiValidationError.empty_response_body()
     parsed_json: Any = json.loads(raw_text)
     return GeminiExplainPayload.model_validate(parsed_json)
 
 
-def _validate_affected_facilities(
-    raw_items: list[GeminiAffectedFacility],
-    allowed_facility_ids: set[str],
-) -> list[AffectedFacility]:
-    clean: list[AffectedFacility] = []
-    for af in raw_items:
-        if af.facility_id not in allowed_facility_ids:
-            raise ValueError(f"Unrecognized facility_id '{af.facility_id}' from model.")
-        clean.append(
-            AffectedFacility(
-                facility_id=af.facility_id,
-                facility_name=af.facility_name,
-                role=af.role,
-                impact=af.impact,
-            )
+def _handle_gemini_api_error(
+    exc: Exception,
+    model_name: str,
+    next_model: str | None,
+    context_type: str,
+) -> tuple[ExplainResponse | None, bool]:
+    if next_model and is_deprecated_model_not_found(exc):
+        with _DEPRECATED_LOCK:
+            _DEPRECATED_MODELS.add(model_name)
+        logger.info(
+            "Primary Gemini model %s unavailable; retrying fallback %s",
+            model_name,
+            next_model,
         )
-    return clean
-
-
-def _validate_recommended_actions(
-    raw_actions: list[GeminiRecommendedAction],
-    allowed_reference_ids: set[str],
-) -> list[RecommendedAction]:
-    clean: list[RecommendedAction] = []
-    for act in raw_actions:
-        if act.reference_id and act.reference_id not in allowed_reference_ids:
-            raise ValueError(f"Unrecognized reference_id '{act.reference_id}' from model.")
-        clean.append(
-            RecommendedAction(
-                action_type=act.action_type,
-                priority=act.priority,
-                title=act.title.strip(),
-                detail=act.detail.strip(),
-                reference_id=act.reference_id,
-            )
-        )
-    return clean
-
-
-def _normalize_explain_factors(raw_factors: list[GeminiFactor]) -> list[ExplainFactor]:
-    return sorted(
-        (
-            ExplainFactor(
-                label=(f.label or f.name).strip(),
-                name=(f.name or f.label).strip(),
-                value=f.value.strip(),
-                impact=f.impact,
-                direction=f.direction,
-                weight=round(max(0.0, min(1.0, float(f.weight))), 2),
-            )
-            for f in raw_factors
-        ),
-        key=lambda item: -item.weight,
+        return None, True
+    logger.warning(
+        "Gemini call failed (error=%s, context=%s); falling back to rules",
+        type(exc).__name__,
+        context_type,
     )
-
-
-def to_validated_explain_response(
-    payload: GeminiExplainPayload,
-    *,
-    allowed_facility_ids: set[str],
-    allowed_reference_ids: set[str],
-    generated_at: str,
-) -> ExplainResponse:
-    """Convert and verify structured Gemini output against known IDs & safety rules."""
-    why_text = payload.why_it_happens.strip()
-    lower_why = why_text.lower()
-    if "authorised personnel" not in lower_why and "authorized personnel" not in lower_why:
-        why_text = f"{why_text.rstrip('. ')}. {EXPLAIN_DISCLAIMER}"
-
-    return ExplainResponse(
-        summary=payload.summary.strip(),
-        why_it_happens=why_text,
-        affected_facilities=_validate_affected_facilities(
-            payload.affected_facilities, allowed_facility_ids
-        ),
-        recommended_actions=_validate_recommended_actions(
-            payload.recommended_actions, allowed_reference_ids
-        ),
-        confidence=round(max(0.0, min(1.0, float(payload.confidence))), 2),
-        factors=_normalize_explain_factors(payload.factors),
-        source="ai",
-        generated_at=generated_at,
-    )
-
-
-@dataclass(slots=True)
-class GeminiAttemptConfig:
-    """Bundled configuration for retrying candidate Gemini models under time budget."""
-
-    invoke_fn: Callable[..., GeminiExplainPayload]
-    api_key: str
-    user_prompt: str
-    server_timeout_ms: int
-    facts: GroundedSupplyFacts
-    request: ExplainRequest
-    known_fac_ids: set[str]
-    known_ref_ids: set[str]
-    generated_at: str
+    return None, False
 
 
 async def _attempt_single_model(
@@ -252,7 +148,6 @@ async def _attempt_single_model(
     remaining_timeout: float,
     next_model: str | None,
 ) -> tuple[ExplainResponse | None, bool]:
-    """Attempt one Gemini call; returns (response_or_none, should_retry_next_model)."""
     try:
         payload = await asyncio.wait_for(
             asyncio.to_thread(
@@ -285,21 +180,9 @@ async def _attempt_single_model(
         )
         return None, False
     except (genai_errors.APIError, OSError, RuntimeError) as exc:
-        if next_model and is_deprecated_model_not_found(exc):
-            with _DEPRECATED_LOCK:
-                _DEPRECATED_MODELS.add(model_name)
-            logger.info(
-                "Primary Gemini model %s unavailable; retrying fallback %s",
-                model_name,
-                next_model,
-            )
-            return None, True
-        logger.warning(
-            "Gemini call failed (error=%s, context=%s); falling back to rules",
-            type(exc).__name__,
-            cfg.request.context_type,
+        return _handle_gemini_api_error(
+            exc, model_name, next_model, cfg.request.context_type
         )
-        return None, False
     else:
         logger.info(
             "Explain generated via Gemini (model=%s, context=%s, facility=%s, medicine=%s)",
@@ -311,35 +194,32 @@ async def _attempt_single_model(
         return result, False
 
 
-async def try_gemini_models(
-    *,
-    facts: GroundedSupplyFacts,
-    request: ExplainRequest,
-    settings: Settings,
-    known_fac_ids: set[str],
-    known_ref_ids: set[str],
-    generated_at: str,
-    invoke_fn: Callable[..., GeminiExplainPayload] = invoke_gemini_sync,
-) -> ExplainResponse | None:
-    """Iterate candidate Gemini models within total time budget, returning validated output."""
+async def try_gemini_models(ctx: GeminiRequestContext) -> ExplainResponse | None:
+    """Iterate candidate Gemini models within time budget, returning validated output."""
     cfg = GeminiAttemptConfig(
-        invoke_fn=invoke_fn,
-        api_key=settings.gemini_api_key.get_secret_value().strip(),
-        user_prompt=build_explain_user_prompt(facts),
-        server_timeout_ms=max(10_000, math.ceil(settings.ai_timeout_seconds * 1000) + 2000),
-        facts=facts,
-        request=request,
-        known_fac_ids=known_fac_ids,
-        known_ref_ids=known_ref_ids,
-        generated_at=generated_at,
+        invoke_fn=ctx.invoke_fn,
+        api_key=ctx.settings.gemini_api_key.get_secret_value().strip(),
+        user_prompt=build_explain_user_prompt(ctx.facts),
+        server_timeout_ms=max(
+            GEMINI_MIN_TIMEOUT_MS,
+            math.ceil(ctx.settings.ai_timeout_seconds * MS_PER_SECOND)
+            + GEMINI_TIMEOUT_BUFFER_MS,
+        ),
+        facts=ctx.facts,
+        request=ctx.request,
+        known_fac_ids=ctx.known_fac_ids,
+        known_ref_ids=ctx.known_ref_ids,
+        generated_at=ctx.generated_at,
     )
-    deadline = time.monotonic() + settings.ai_timeout_seconds
-    models_to_try = resolve_candidate_models(settings)
+    deadline = time.monotonic() + ctx.settings.ai_timeout_seconds
+    models_to_try = resolve_candidate_models(ctx.settings)
 
     for index, model_name in enumerate(models_to_try):
         remaining = deadline - time.monotonic()
-        if remaining <= 0.1:
-            logger.warning("Gemini explainer timed out (context=%s)", request.context_type)
+        if remaining <= GEMINI_DEADLINE_FLOOR_SECONDS:
+            logger.warning(
+                "Gemini explainer timed out (context=%s)", ctx.request.context_type
+            )
             return None
         next_model = models_to_try[index + 1] if index + 1 < len(models_to_try) else None
         result, retry = await _attempt_single_model(cfg, model_name, remaining, next_model)

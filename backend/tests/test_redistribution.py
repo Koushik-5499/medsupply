@@ -12,6 +12,7 @@ from app.data.records import (
 from app.models.analytics import RedistributionDecisionRequest
 from app.services.forecasting import RiskThresholds
 from app.services.redistribution import (
+    ProposalDecisionOptions,
     RedistributionConfig,
     apply_redistribution_decision,
     generate_redistribution_proposals,
@@ -211,7 +212,7 @@ def test_apply_decision_updates_batches_and_audit_log() -> None:
             decided_by="dr.mehta",
             note="Dispatch cold van",
         ),
-        decided_at=ts,
+        ProposalDecisionOptions(decided_at=ts),
     )
     assert resp.status == "approved"
     assert resp.inventory_updated is True

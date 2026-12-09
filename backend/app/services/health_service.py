@@ -1,3 +1,5 @@
+"""Service health and AI capability summary builder."""
+
 from datetime import UTC, datetime
 
 from app.core.config import Settings
