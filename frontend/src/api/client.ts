@@ -1,5 +1,4 @@
 import type {
-  ApiErrorEnvelope,
   ExplainRequest,
   ExplainResponse,
   ExpiryQueryParams,
@@ -20,20 +19,20 @@ import type {
   UploadInventoryResponse,
 } from '../types';
 import {
-  ApiClientError,
-  buildQuery,
-  isAbortError,
-  normalizeError,
   resolveApiKey,
   resolveBaseUrl,
   resolveUseMock,
   resolveUserRole,
-  sleep,
   trimTrailingSlashes,
   type ApiClientConfig,
   type ClientUserRole,
   type RequestOptions,
-} from './clientHelpers';
+  type TransportConfig,
+} from './http/config';
+import { ApiClientError } from './http/errors';
+import { executeMockRequest, type MockStoreModule } from './http/mockTransport';
+import { buildQuery, isIdempotentMethod } from './http/requestBuilder';
+import { executeJsonRequest } from './http/transport';
 
 export {
   ApiClientError,
@@ -42,38 +41,27 @@ export {
   type RequestOptions,
 };
 
-type MockStoreModule = typeof import('./mockStore');
-
-let mockStorePromise: Promise<MockStoreModule> | null = null;
-
-function loadMockStore(): Promise<MockStoreModule> {
-  mockStorePromise ??= import('./mockStore');
-  return mockStorePromise;
-}
-
 export class MedSupplyApiClient {
   private readonly useMock: boolean;
-  private readonly baseUrl: string;
-  private readonly apiKey: string;
   private readonly userRole: ClientUserRole;
-  private readonly retries: number;
-  private readonly retryDelayMs: number;
-  private readonly timeoutMs: number;
   private readonly mockLatencyMs: number;
+  private readonly transport: TransportConfig;
 
   constructor(config: ApiClientConfig = {}) {
     this.useMock = config.useMock ?? resolveUseMock();
-    this.baseUrl = trimTrailingSlashes(config.baseUrl ?? resolveBaseUrl());
-    this.apiKey = (config.apiKey ?? resolveApiKey()).trim();
     this.userRole = config.userRole ?? resolveUserRole();
-    this.retries = config.retries ?? 2;
-    this.retryDelayMs = config.retryDelayMs ?? 250;
-    this.timeoutMs = config.timeoutMs ?? 10_000;
     this.mockLatencyMs = config.mockLatencyMs ?? 0;
+    this.transport = {
+      baseUrl: trimTrailingSlashes(config.baseUrl ?? resolveBaseUrl()),
+      apiKey: (config.apiKey ?? resolveApiKey()).trim(),
+      retries: config.retries ?? 2,
+      retryDelayMs: config.retryDelayMs ?? 250,
+      timeoutMs: config.timeoutMs ?? 10_000,
+    };
   }
 
   public getBaseUrl(): string {
-    return this.baseUrl;
+    return this.transport.baseUrl;
   }
 
   public getDefaultRole(): ClientUserRole {
@@ -84,152 +72,39 @@ export class MedSupplyApiClient {
     return this.useMock;
   }
 
-  private async runWithRetry<T>(
-    operation: (signal?: AbortSignal) => Promise<T>,
-    options?: RequestOptions,
-    retryOnError = true
-  ): Promise<T> {
-    let attempt = 0;
-
-    while (true) {
-      if (options?.signal?.aborted) {
-        throw new DOMException('The operation was aborted.', 'AbortError');
-      }
-
-      try {
-        return await operation(options?.signal);
-      } catch (rawError) {
-        if (isAbortError(rawError)) {
-          throw rawError;
-        }
-        const normalized = normalizeError(rawError);
-        if (!retryOnError || !normalized.retryable || attempt >= this.retries) {
-          throw normalized;
-        }
-        const delay = this.retryDelayMs * Math.pow(2, attempt);
-        attempt += 1;
-        await sleep(delay, options?.signal);
-      }
-    }
-  }
-
-  private async runMock<T>(
-    fn: (mock: MockStoreModule) => T | Promise<T>,
-    options?: RequestOptions,
-    retryOnError = false
-  ): Promise<T> {
-    return this.runWithRetry(
-      async (signal) => {
-        if (this.mockLatencyMs > 0) {
-          await sleep(this.mockLatencyMs, signal);
-        }
-        const mock = await loadMockStore();
-        return await fn(mock);
-      },
-      options,
-      options?.retryOnError ?? retryOnError
-    );
-  }
-
-  private async fetchJson<T>(
+  private request<T>(
+    mockCall: (mock: MockStoreModule) => T | Promise<T>,
     path: string,
-    init: RequestInit = {},
+    init: RequestInit = { method: 'GET' },
     options?: RequestOptions
   ): Promise<T> {
-    const method = (init.method ?? 'GET').toUpperCase();
-    const isIdempotentMethod =
-      method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
-    const shouldRetry = options?.retryOnError ?? isIdempotentMethod;
-
-    return this.runWithRetry(
-      async (outerSignal) => {
-        const controller = new AbortController();
-        const timeoutId = globalThis.setTimeout(
-          () =>
-            controller.abort(new DOMException('Request timed out.', 'TimeoutError')),
-          this.timeoutMs
-        );
-        const onOuterAbort = () => controller.abort(outerSignal?.reason);
-        outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
-
-        try {
-          const headers = new Headers(init.headers);
-          if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
-            headers.set('Content-Type', 'application/json');
-          }
-          // Any VITE_API_KEY value is public in the browser bundle; use only a low-privilege demo key.
-          if (this.apiKey && !headers.has('X-API-Key')) {
-            headers.set('X-API-Key', this.apiKey);
-          }
-
-          const response = await fetch(`${this.baseUrl}${path}`, {
-            ...init,
-            headers,
-            signal: controller.signal,
-          });
-
-          if (!response.ok) {
-            let envelope: ApiErrorEnvelope | null = null;
-            try {
-              envelope = (await response.json()) as ApiErrorEnvelope;
-            } catch {
-              envelope = null;
-            }
-            const code = envelope?.error?.code ?? 'INTERNAL_ERROR';
-            const message =
-              envelope?.error?.message ??
-              `HTTP ${response.status}: ${response.statusText || 'Request failed'}`;
-            const retryable =
-              shouldRetry && (response.status >= 500 || response.status === 429);
-            throw new ApiClientError(
-              response.status,
-              code,
-              message,
-              envelope?.error?.details,
-              retryable
-            );
-          }
-
-          return (await response.json()) as T;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'TimeoutError') {
-            throw new ApiClientError(
-              408,
-              'NETWORK_ERROR',
-              'Request timed out while contacting the MedSupply API.',
-              undefined,
-              shouldRetry
-            );
-          }
-          throw err;
-        } finally {
-          globalThis.clearTimeout(timeoutId);
-          outerSignal?.removeEventListener('abort', onOuterAbort);
-        }
-      },
-      options,
-      shouldRetry
-    );
+    const retryOnError = isIdempotentMethod(init.method);
+    if (this.useMock) {
+      return executeMockRequest(
+        mockCall,
+        {
+          mockLatencyMs: this.mockLatencyMs,
+          transport: this.transport,
+          retryOnError,
+        },
+        options
+      );
+    }
+    return executeJsonRequest<T>(this.transport, path, init, options);
   }
 
   public getHealth(options?: RequestOptions): Promise<HealthResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockGetHealth(), options, true);
-    }
-    return this.fetchJson<HealthResponse>('/api/health', { method: 'GET' }, options);
+    return this.request((m) => m.mockGetHealth(), '/api/health', undefined, options);
   }
 
   public getFacilities(
     scenario?: ScenarioId,
     options?: RequestOptions
   ): Promise<FacilitiesResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockGetFacilities(scenario), options, true);
-    }
-    const query = buildQuery({ scenario });
-    return this.fetchJson<FacilitiesResponse>(
-      `/api/facilities${query}`,
-      { method: 'GET' },
+    return this.request(
+      (m) => m.mockGetFacilities(scenario),
+      `/api/facilities${buildQuery({ scenario })}`,
+      undefined,
       options
     );
   }
@@ -238,13 +113,10 @@ export class MedSupplyApiClient {
     params?: InventoryQueryParams,
     options?: RequestOptions
   ): Promise<InventoryResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockGetInventory(params), options, true);
-    }
-    const query = buildQuery(params as Record<string, string | undefined>);
-    return this.fetchJson<InventoryResponse>(
-      `/api/inventory${query}`,
-      { method: 'GET' },
+    return this.request(
+      (m) => m.mockGetInventory(params),
+      `/api/inventory${buildQuery(params)}`,
+      undefined,
       options
     );
   }
@@ -253,15 +125,10 @@ export class MedSupplyApiClient {
     params?: ForecastQueryParams,
     options?: RequestOptions
   ): Promise<ForecastResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockGetForecast(params), options, true);
-    }
-    const query = buildQuery(
-      params as Record<string, string | number | boolean | undefined>
-    );
-    return this.fetchJson<ForecastResponse>(
-      `/api/forecast${query}`,
-      { method: 'GET' },
+    return this.request(
+      (m) => m.mockGetForecast(params),
+      `/api/forecast${buildQuery(params)}`,
+      undefined,
       options
     );
   }
@@ -270,13 +137,10 @@ export class MedSupplyApiClient {
     params?: ExpiryQueryParams,
     options?: RequestOptions
   ): Promise<ExpiryResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockGetExpiry(params), options, true);
-    }
-    const query = buildQuery(params as Record<string, string | number | undefined>);
-    return this.fetchJson<ExpiryResponse>(
-      `/api/expiry${query}`,
-      { method: 'GET' },
+    return this.request(
+      (m) => m.mockGetExpiry(params),
+      `/api/expiry${buildQuery(params)}`,
+      undefined,
       options
     );
   }
@@ -285,13 +149,10 @@ export class MedSupplyApiClient {
     params?: RedistributionQueryParams,
     options?: RequestOptions
   ): Promise<RedistributionResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockGetRedistribution(params), options, true);
-    }
-    const query = buildQuery(params as Record<string, string | undefined>);
-    return this.fetchJson<RedistributionResponse>(
-      `/api/redistribution${query}`,
-      { method: 'GET' },
+    return this.request(
+      (m) => m.mockGetRedistribution(params),
+      `/api/redistribution${buildQuery(params)}`,
+      undefined,
       options
     );
   }
@@ -302,24 +163,11 @@ export class MedSupplyApiClient {
     scenario?: ScenarioId,
     options?: RequestOptions
   ): Promise<RedistributionDecisionResponse> {
-    if (this.useMock) {
-      return this.runMock(
-        (mock) => mock.mockDecideRedistribution(id, body, scenario),
-        options,
-        false
-      );
-    }
-    const query = buildQuery({ scenario });
     const role = options?.roleOverride ?? this.userRole;
-    return this.fetchJson<RedistributionDecisionResponse>(
-      `/api/redistribution/${encodeURIComponent(id)}/decision${query}`,
-      {
-        method: 'POST',
-        headers: {
-          'X-Role': role,
-        },
-        body: JSON.stringify(body),
-      },
+    return this.request(
+      (m) => m.mockDecideRedistribution(id, body, scenario),
+      `/api/redistribution/${encodeURIComponent(id)}/decision${buildQuery({ scenario })}`,
+      { method: 'POST', headers: { 'X-Role': role }, body: JSON.stringify(body) },
       options
     );
   }
@@ -328,13 +176,10 @@ export class MedSupplyApiClient {
     params?: ProcurementQueryParams,
     options?: RequestOptions
   ): Promise<ProcurementResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockGetProcurement(params), options, true);
-    }
-    const query = buildQuery(params as Record<string, string | undefined>);
-    return this.fetchJson<ProcurementResponse>(
-      `/api/procurement${query}`,
-      { method: 'GET' },
+    return this.request(
+      (m) => m.mockGetProcurement(params),
+      `/api/procurement${buildQuery(params)}`,
+      undefined,
       options
     );
   }
@@ -343,15 +188,10 @@ export class MedSupplyApiClient {
     body: ExplainRequest,
     options?: RequestOptions
   ): Promise<ExplainResponse> {
-    if (this.useMock) {
-      return this.runMock((mock) => mock.mockExplain(body), options, false);
-    }
-    return this.fetchJson<ExplainResponse>(
+    return this.request(
+      (m) => m.mockExplain(body),
       '/api/explain',
-      {
-        method: 'POST',
-        body: JSON.stringify(body),
-      },
+      { method: 'POST', body: JSON.stringify(body) },
       options
     );
   }
@@ -361,22 +201,13 @@ export class MedSupplyApiClient {
     scenarioName: ScenarioId = 'uploaded',
     options?: RequestOptions
   ): Promise<UploadInventoryResponse> {
-    if (this.useMock) {
-      return this.runMock(
-        (mock) => mock.mockUploadInventory(file, scenarioName),
-        options,
-        false
-      );
-    }
     const formData = new FormData();
     formData.append('file', file);
     formData.append('scenario_name', scenarioName);
-    return this.fetchJson<UploadInventoryResponse>(
+    return this.request(
+      (m) => m.mockUploadInventory(file, scenarioName),
       '/api/upload/inventory',
-      {
-        method: 'POST',
-        body: formData,
-      },
+      { method: 'POST', body: formData },
       options
     );
   }

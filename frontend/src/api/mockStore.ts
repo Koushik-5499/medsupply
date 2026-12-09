@@ -4,6 +4,7 @@ import type {
   ExpiryQueryParams,
   ExpiryResponse,
   FacilitiesResponse,
+  ForecastItem,
   ForecastQueryParams,
   ForecastResponse,
   HealthResponse,
@@ -52,6 +53,37 @@ function getDataset(scenario?: ScenarioId): ScenarioDataset {
   return getScenarioFromStore(store, scenario ?? activeScenario);
 }
 
+function filterByFacilityAndMedicine<
+  T extends { facility_id: string; medicine_id: string },
+>(
+  items: T[],
+  params?: { facility_id?: string; medicine_id?: string }
+): T[] {
+  return items.filter(
+    (item) =>
+      (!params?.facility_id || item.facility_id === params.facility_id) &&
+      (!params?.medicine_id || item.medicine_id === params.medicine_id)
+  );
+}
+
+function filterForecasts(
+  forecasts: ForecastItem[],
+  params?: ForecastQueryParams
+): ForecastItem[] {
+  const byPair = filterByFacilityAndMedicine(forecasts, params);
+  const byRisk = params?.risk_level
+    ? byPair.filter((f) => f.risk_level === params.risk_level)
+    : byPair;
+  if (params?.include_history) {
+    return byRisk;
+  }
+  return byRisk.map((item) => {
+    const nextItem = { ...item };
+    delete nextItem.history;
+    return nextItem;
+  });
+}
+
 export function mockGetHealth(): HealthResponse {
   const available: ScenarioId[] = ['challenge', 'extended'];
   if (store.uploaded) {
@@ -81,13 +113,7 @@ export function mockGetFacilities(scenario?: ScenarioId): FacilitiesResponse {
 
 export function mockGetInventory(params?: InventoryQueryParams): InventoryResponse {
   const dataset = cloneDataset(getDataset(params?.scenario));
-  let items = dataset.inventory.items;
-  if (params?.facility_id) {
-    items = items.filter((item) => item.facility_id === params.facility_id);
-  }
-  if (params?.medicine_id) {
-    items = items.filter((item) => item.medicine_id === params.medicine_id);
-  }
+  const items = filterByFacilityAndMedicine(dataset.inventory.items, params);
   return {
     ...dataset.inventory,
     count: items.length,
@@ -97,25 +123,7 @@ export function mockGetInventory(params?: InventoryQueryParams): InventoryRespon
 
 export function mockGetForecast(params?: ForecastQueryParams): ForecastResponse {
   const dataset = cloneDataset(getDataset(params?.scenario));
-  let forecasts = dataset.forecast.forecasts;
-
-  if (params?.facility_id) {
-    forecasts = forecasts.filter((f) => f.facility_id === params.facility_id);
-  }
-  if (params?.medicine_id) {
-    forecasts = forecasts.filter((f) => f.medicine_id === params.medicine_id);
-  }
-  if (params?.risk_level) {
-    forecasts = forecasts.filter((f) => f.risk_level === params.risk_level);
-  }
-  if (!params?.include_history) {
-    forecasts = forecasts.map((item) => {
-      const nextItem = { ...item };
-      delete nextItem.history;
-      return nextItem;
-    });
-  }
-
+  const forecasts = filterForecasts(dataset.forecast.forecasts, params);
   return {
     ...dataset.forecast,
     window_days: params?.window_days ?? dataset.forecast.window_days,
@@ -127,15 +135,10 @@ export function mockGetForecast(params?: ForecastQueryParams): ForecastResponse 
 export function mockGetExpiry(params?: ExpiryQueryParams): ExpiryResponse {
   const dataset = cloneDataset(getDataset(params?.scenario));
   const horizon = params?.horizon_days ?? dataset.expiry.horizon_days;
-  let batches = dataset.expiry.batches.filter((b) => b.days_to_expiry <= horizon);
-
-  if (params?.facility_id) {
-    batches = batches.filter((b) => b.facility_id === params.facility_id);
-  }
-  if (params?.medicine_id) {
-    batches = batches.filter((b) => b.medicine_id === params.medicine_id);
-  }
-
+  const withinHorizon = dataset.expiry.batches.filter(
+    (b) => b.days_to_expiry <= horizon
+  );
+  const batches = filterByFacilityAndMedicine(withinHorizon, params);
   return {
     ...dataset.expiry,
     horizon_days: horizon,
@@ -174,23 +177,23 @@ export function mockGetProcurement(
   params?: ProcurementQueryParams
 ): ProcurementResponse {
   const dataset = cloneDataset(getDataset(params?.scenario));
-  let recs = dataset.procurement.recommendations;
-  if (params?.facility_id) {
-    recs = recs.filter((r) => r.facility_id === params.facility_id);
-  }
-  if (params?.medicine_id) {
-    recs = recs.filter((r) => r.medicine_id === params.medicine_id);
-  }
-  if (params?.urgency) {
-    recs = recs.filter((r) => r.urgency === params.urgency);
-  }
+  const byPair = filterByFacilityAndMedicine(
+    dataset.procurement.recommendations,
+    params
+  );
+  const recs = params?.urgency
+    ? byPair.filter((r) => r.urgency === params.urgency)
+    : byPair;
 
   return {
     ...dataset.procurement,
     summary: {
       total_recommendations: recs.length,
       immediate_orders: recs.filter((r) => r.urgency === 'immediate').length,
-      total_recommended_units: recs.reduce((sum, r) => sum + r.recommended_quantity, 0),
+      total_recommended_units: recs.reduce(
+        (sum, r) => sum + r.recommended_quantity,
+        0
+      ),
       estimated_total_cost_usd: Number(
         recs.reduce((sum, r) => sum + r.estimated_cost_usd, 0).toFixed(2)
       ),
