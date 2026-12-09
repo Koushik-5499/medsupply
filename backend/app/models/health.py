@@ -1,3 +1,5 @@
+"""API health check and AI provider status response schemas."""
+
 from typing import Literal
 
 from app.models.common import ContractModel, ScenarioId

@@ -1,3 +1,5 @@
+"""Inventory matrix, batch record, and CSV upload summary contracts."""
+
 from app.models.common import ContractModel, ScenarioId
 
 

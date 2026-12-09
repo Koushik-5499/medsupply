@@ -1,10 +1,10 @@
+"""Thread-safe in-memory supply repository holding seeded and uploaded scenarios."""
+
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import status
-
-from app.core.exceptions import AppError
+from app.core.exceptions import InvalidQueryParamError, InvalidScenarioError
 from app.data.csv_loader import (
     DEFAULT_AS_OF_DATE,
     build_uploaded_scenario_store,
@@ -35,6 +35,7 @@ class InMemorySupplyRepository:
         max_upload_bytes: int = 1024 * 1024,
         max_upload_rows: int = 5000,
     ) -> None:
+        """Initialize repository and eagerly load seeded CSV scenarios."""
         self._sample_data_dir = sample_data_dir
         self._default_scenario: ScenarioId = default_scenario
         self._max_upload_bytes = max_upload_bytes
@@ -74,22 +75,12 @@ class InMemorySupplyRepository:
             return [s for s in order if s in self._stores]
 
     def get_store(self, scenario: ScenarioId | None = None) -> ScenarioStore:
-        """Return the ScenarioStore for the given scenario or raise AppError if unloaded."""
+        """Return the ScenarioStore for the given scenario or raise InvalidScenarioError."""
         with self._lock:
             target = scenario or self._active_scenario
             store = self._stores.get(target)
             if store is None:
-                message = (
-                    "No uploaded CSV dataset is active yet. Upload inventory.csv first."
-                    if target == "uploaded"
-                    else f"Scenario '{target}' is not loaded."
-                )
-                raise AppError(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    code="INVALID_SCENARIO",
-                    message=message,
-                    details={"scenario": target},
-                )
+                raise InvalidScenarioError(target)
             return store
 
     @staticmethod
@@ -144,12 +135,7 @@ class InMemorySupplyRepository:
     ) -> UploadInventoryResponse:
         """Validate uploaded inventory.csv and store/replace the uploaded scenario."""
         if scenario_name != "uploaded":
-            raise AppError(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                code="INVALID_QUERY_PARAM",
-                message="CSV uploads may only target the 'uploaded' scenario.",
-                details={"allowed_scenarios": ["uploaded"]},
-            )
+            raise InvalidQueryParamError.upload_scenario_only()
 
         reader = validate_upload_envelope(
             raw_bytes, filename, content_type, self._max_upload_bytes

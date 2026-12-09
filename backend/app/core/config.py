@@ -1,3 +1,5 @@
+"""Environment-backed runtime settings and CORS validation rules."""
+
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -8,6 +10,25 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 def _default_sample_data_dir() -> Path:
     return Path(__file__).resolve().parents[3] / "sample_data"
+
+
+class OriginValidationError(ValueError):
+    """Raised when ALLOWED_ORIGINS configuration violates CORS safety policy."""
+
+    @classmethod
+    def empty(cls) -> "OriginValidationError":
+        """Create error for missing ALLOWED_ORIGINS values."""
+        return cls("ALLOWED_ORIGINS must specify at least one explicit origin.")
+
+    @classmethod
+    def wildcard(cls) -> "OriginValidationError":
+        """Create error when a wildcard '*' origin is supplied."""
+        return cls("Wildcard CORS origins ('*') are not allowed.")
+
+    @classmethod
+    def invalid_scheme(cls, origin: str) -> "OriginValidationError":
+        """Create error when an origin lacks an http:// or https:// prefix."""
+        return cls(f"CORS origin '{origin}' must use http:// or https:// scheme.")
 
 
 class Settings(BaseSettings):
@@ -46,18 +67,16 @@ class Settings(BaseSettings):
 
     @field_validator("allowed_origins")
     @classmethod
-    def validate_allowed_origins(_cls, value: str) -> str:
+    def validate_allowed_origins(cls, value: str) -> str:
         """Disallow wildcard '*' CORS entries and require explicit HTTP(S) origins."""
         origins = [item.strip() for item in value.split(",") if item.strip()]
         if not origins:
-            raise ValueError("ALLOWED_ORIGINS must specify at least one explicit origin.")
+            raise OriginValidationError.empty()
         for origin in origins:
-            if origin == "*" or "*" in origin:
-                raise ValueError("Wildcard CORS origins ('*') are not allowed.")
+            if "*" in origin:
+                raise OriginValidationError.wildcard()
             if not origin.startswith(("http://", "https://")):
-                raise ValueError(
-                    f"CORS origin '{origin}' must use http:// or https:// scheme."
-                )
+                raise OriginValidationError.invalid_scheme(origin)
         return ",".join(origins)
 
     @property
@@ -83,7 +102,8 @@ class Settings(BaseSettings):
     def resolved_frontend_dist_dir(self) -> Path | None:
         """Return built frontend dist directory when present for single-origin hosting."""
         if self.frontend_dist_dir is not None:
-            return self.frontend_dist_dir if (self.frontend_dist_dir / "index.html").is_file() else None
+            index_path = self.frontend_dist_dir / "index.html"
+            return self.frontend_dist_dir if index_path.is_file() else None
         candidate = Path(__file__).resolve().parents[3] / "frontend" / "dist"
         return candidate if (candidate / "index.html").is_file() else None
 
@@ -97,4 +117,3 @@ def get_settings() -> Settings:
 def clear_settings_cache() -> None:
     """Reset settings cache (used in automated tests)."""
     get_settings.cache_clear()
-

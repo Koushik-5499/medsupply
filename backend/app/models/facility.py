@@ -1,3 +1,5 @@
+"""Facility metadata and network summary response contracts."""
+
 from app.models.common import ContractModel, FacilityType, ScenarioId
 
 

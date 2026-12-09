@@ -1,3 +1,5 @@
+"""In-memory domain dataclasses and scenario container state for supply operations."""
+
 import threading
 from collections import defaultdict
 from collections.abc import Sequence

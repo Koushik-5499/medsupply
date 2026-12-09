@@ -1,3 +1,5 @@
+"""Public domain and contract Pydantic models exported by app.models."""
+
 from app.models.analytics import (
     AffectedFacility,
     ConstraintCheck,

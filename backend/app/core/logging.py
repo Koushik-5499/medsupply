@@ -1,3 +1,5 @@
+"""Structured JSON logging configuration with automatic secret redaction."""
+
 import json
 import logging
 import re
@@ -13,6 +15,7 @@ class SecretRedactionFilter(logging.Filter):
     """Scrub configured secrets and auth header tokens from log records."""
 
     def __init__(self, secrets: Iterable[str]) -> None:
+        """Store non-empty secrets that should be masked in log output."""
         super().__init__()
         self._secrets = [s for s in secrets if s]
 

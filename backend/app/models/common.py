@@ -1,3 +1,6 @@
+"""Shared Pydantic primitives, literal enums, and error envelope contracts."""
+
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -27,6 +30,15 @@ ApiErrorCode = Literal[
     "INTERNAL_ERROR",
 ]
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+")
+
+
+def strip_control_chars(value: str | None) -> str | None:
+    """Strip unsafe ASCII control characters from free-text payload fields."""
+    if value is None:
+        return None
+    return _CONTROL_CHARS_RE.sub(" ", value).strip()
+
 
 class ContractModel(BaseModel):
     """Base Pydantic model enforcing clean contract validation."""
@@ -46,4 +58,3 @@ class ApiErrorEnvelope(ContractModel):
     """Top-level API error envelope wrapper."""
 
     error: ErrorDetail
-
