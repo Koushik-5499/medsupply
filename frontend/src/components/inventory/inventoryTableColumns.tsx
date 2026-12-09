@@ -1,6 +1,9 @@
-import { ErrorState, RiskBadge, type DataTableColumn } from '../index';
-import type { EnrichedCell } from './inventoryHelpers';
-import type { UploadInventoryResponse } from '../../types';
+import type { RefObject } from 'react';
+import type { Facility, UploadInventoryResponse } from '../../types';
+import { DataTable, EmptyState, ErrorState, RiskBadge, Skeleton, type DataTableColumn } from '../index';
+import { InventoryBatchDrawer } from './InventoryBatchDrawer';
+import { InventoryMatrixTable } from './InventoryMatrixTable';
+import type { EnrichedCell, MedicineOption } from './inventoryHelpers';
 
 export const INVENTORY_FLAT_COLUMNS: DataTableColumn<EnrichedCell>[] = [
   {
@@ -55,17 +58,15 @@ export const INVENTORY_FLAT_COLUMNS: DataTableColumn<EnrichedCell>[] = [
   },
 ];
 
-interface InventoryUploadAlertsProps {
-  uploadSuccess: UploadInventoryResponse | null;
-  uploadError: string | null;
-  onRetryUpload: () => void;
-}
-
 export function InventoryUploadAlerts({
   uploadSuccess,
   uploadError,
   onRetryUpload,
-}: InventoryUploadAlertsProps) {
+}: Readonly<{
+  uploadSuccess: UploadInventoryResponse | null;
+  uploadError: string | null;
+  onRetryUpload: () => void;
+}>) {
   return (
     <>
       {uploadSuccess ? (
@@ -90,3 +91,89 @@ export function InventoryUploadAlerts({
   );
 }
 
+export function InventoryContentBody({
+  hasData,
+  scenario,
+  visibleFacilities,
+  visibleMedicines,
+  enrichedMap,
+  filteredCells,
+  filteredCellKeys,
+  selectedCellKey,
+  selectedCell,
+  hasActiveFilters,
+  batchDrawerRef,
+  lastCellBtnRef,
+  onClearFilters,
+  onSelectCell,
+}: Readonly<{
+  hasData: boolean;
+  scenario: string;
+  visibleFacilities: Facility[];
+  visibleMedicines: MedicineOption[];
+  enrichedMap: Map<string, EnrichedCell>;
+  filteredCells: EnrichedCell[];
+  filteredCellKeys: Set<string>;
+  selectedCellKey: string | null;
+  selectedCell: EnrichedCell | null;
+  hasActiveFilters: boolean;
+  batchDrawerRef: RefObject<HTMLElement | null>;
+  lastCellBtnRef: RefObject<HTMLElement | null>;
+  onClearFilters: () => void;
+  onSelectCell: (nextKey: string | null) => void;
+}>) {
+  if (!hasData) {
+    return (
+      <div className="panel-card">
+        <Skeleton lines={5} height="2.25rem" label="Loading inventory matrix" />
+      </div>
+    );
+  }
+  if (filteredCells.length === 0) {
+    return (
+      <EmptyState
+        title="No inventory matches current filters"
+        description="Try clearing the search query or widening the facility, medicine, or risk filters."
+        action={
+          hasActiveFilters ? (
+            <button type="button" className="btn btn-secondary" onClick={onClearFilters}>
+              Reset filters
+            </button>
+          ) : undefined
+        }
+      />
+    );
+  }
+  return (
+    <>
+      <InventoryMatrixTable
+        scenario={scenario}
+        visibleFacilities={visibleFacilities}
+        visibleMedicines={visibleMedicines}
+        enrichedMap={enrichedMap}
+        filteredCellKeys={filteredCellKeys}
+        selectedCellKey={selectedCellKey}
+        lastCellBtnRef={lastCellBtnRef}
+        onSelectCell={onSelectCell}
+      />
+      {selectedCell ? (
+        <InventoryBatchDrawer
+          selectedCell={selectedCell}
+          drawerRef={batchDrawerRef}
+          onClose={() => {
+            onSelectCell(null);
+            lastCellBtnRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      ) : null}
+      <DataTable
+        caption="Filtered Inventory Records"
+        captionSubtitle={`${filteredCells.length} facility-medicine records matching current filters`}
+        columns={INVENTORY_FLAT_COLUMNS}
+        rows={filteredCells}
+        getRowKey={(c) => `${c.item.facility_id}::${c.item.medicine_id}`}
+        initialSort={{ key: 'cover', direction: 'asc' }}
+      />
+    </>
+  );
+}

@@ -1,212 +1,39 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { apiClient, useApiQuery } from '../api';
-import {
-  DataTable,
-  EmptyState,
-  PageErrorView,
-  PageFrame,
-  Skeleton,
-} from '../components';
+import { useMemo } from 'react';
+import { PageErrorView, PageFrame } from '../components';
 import { UploadIcon } from '../components/Icons';
-import { InventoryBatchDrawer } from '../components/inventory/InventoryBatchDrawer';
 import { InventoryFiltersBar } from '../components/inventory/InventoryFiltersBar';
-import { InventoryMatrixTable } from '../components/inventory/InventoryMatrixTable';
 import {
-  INVENTORY_FLAT_COLUMNS,
+  InventoryContentBody,
   InventoryUploadAlerts,
 } from '../components/inventory/inventoryTableColumns';
-import {
-  classifyMatrixCell,
-  matchesCellSearch,
-  type EnrichedCell,
-  type InventoryBundle,
-  type MedicineOption,
-} from '../components/inventory/inventoryHelpers';
-import { useAppState } from '../context/AppStateContext';
-import { fetchScenarioCoreBundle } from '../utils/supplyFormatting';
-import type { ForecastItem, RiskLevel, UploadInventoryResponse } from '../types';
-
-interface InventoryFilterState {
-  scenario: string;
-  facilityFilter: string;
-  medicineFilter: string;
-  riskFilter: 'all' | RiskLevel;
-  searchQuery: string;
-  selectedCellKey: string | null;
-}
-
-function createDefaultFilters(scenario: string): InventoryFilterState {
-  return {
-    scenario,
-    facilityFilter: 'all',
-    medicineFilter: 'all',
-    riskFilter: 'all',
-    searchQuery: '',
-    selectedCellKey: null,
-  };
-}
+import { useInventoryData } from '../hooks/useInventoryData';
+import { useInventoryFilters } from '../hooks/useInventoryFilters';
 
 export function InventoryPage() {
-  const { scenario, setScenario } = useAppState();
-  const [filterState, setFilterState] = useState<InventoryFilterState>(() =>
-    createDefaultFilters(scenario)
-  );
+  const {
+    data,
+    isLoading,
+    error,
+    retry,
+    scenario,
+    enrichedMap,
+    allCells,
+    medicineOptions,
+    isUploading,
+    uploadSuccess,
+    uploadError,
+    setUploadError,
+    fileInputRef,
+    handleFileChange,
+  } = useInventoryData();
 
-  const activeFilters =
-    filterState.scenario === scenario ? filterState : createDefaultFilters(scenario);
-  const { facilityFilter, medicineFilter, riskFilter, searchQuery, selectedCellKey } =
-    activeFilters;
-
-  const updateFilters = (patch: Partial<Omit<InventoryFilterState, 'scenario'>>) => {
-    setFilterState((prev) => ({
-      ...(prev.scenario === scenario ? prev : createDefaultFilters(scenario)),
-      ...patch,
-    }));
-  };
-
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadSuccess, setUploadSuccess] = useState<UploadInventoryResponse | null>(
-    null
-  );
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [uploadNonce, setUploadNonce] = useState(0);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const batchDrawerRef = useRef<HTMLElement>(null);
-  const lastCellBtnRef = useRef<HTMLElement | null>(null);
-
-  const { data, isLoading, error, retry } = useApiQuery<InventoryBundle>(
-    (signal) => fetchScenarioCoreBundle(scenario, signal),
-    [scenario, uploadNonce]
-  );
-
-  const enrichedMap = useMemo(() => {
-    const map = new Map<string, EnrichedCell>();
-    if (!data) return map;
-
-    const fcIndex = new Map<string, ForecastItem>();
-    for (const fc of data.forecast.forecasts) {
-      fcIndex.set(`${fc.facility_id}::${fc.medicine_id}`, fc);
-    }
-    for (const item of data.inventory.items) {
-      const key = `${item.facility_id}::${item.medicine_id}`;
-      map.set(key, classifyMatrixCell(item, fcIndex.get(key) ?? null));
-    }
-    return map;
-  }, [data]);
-
-  const allCells = useMemo(() => Array.from(enrichedMap.values()), [enrichedMap]);
-
-  const medicineOptions = useMemo(() => {
-    if (!data) return [];
-    const seen = new Map<string, MedicineOption>();
-    for (const item of data.inventory.items) {
-      if (!seen.has(item.medicine_id)) {
-        seen.set(item.medicine_id, {
-          id: item.medicine_id,
-          name: item.medicine_name,
-          generic: item.generic_name,
-          coldChain: item.cold_chain_required,
-        });
-      }
-    }
-    return Array.from(seen.values()).sort((a, b) => a.id.localeCompare(b.id));
-  }, [data]);
-
-  const filteredCells = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allCells.filter(
-      (cell) =>
-        (facilityFilter === 'all' || cell.item.facility_id === facilityFilter) &&
-        (medicineFilter === 'all' || cell.item.medicine_id === medicineFilter) &&
-        (riskFilter === 'all' || cell.riskLevel === riskFilter) &&
-        matchesCellSearch(cell, q)
-    );
-  }, [allCells, facilityFilter, medicineFilter, riskFilter, searchQuery]);
-
-  const filteredCellKeys = useMemo(
-    () =>
-      new Set(filteredCells.map((c) => `${c.item.facility_id}::${c.item.medicine_id}`)),
-    [filteredCells]
-  );
-
-  const visibleFacilities = useMemo(() => {
-    if (!data) return [];
-    return data.facilities.facilities.filter(
-      (fac) =>
-        (facilityFilter === 'all' || fac.facility_id === facilityFilter) &&
-        medicineOptions.some((med) =>
-          filteredCellKeys.has(`${fac.facility_id}::${med.id}`)
-        )
-    );
-  }, [data, facilityFilter, medicineOptions, filteredCellKeys]);
-
-  const visibleMedicines = useMemo(
-    () =>
-      medicineOptions.filter(
-        (med) =>
-          (medicineFilter === 'all' || med.id === medicineFilter) &&
-          visibleFacilities.some((fac) =>
-            filteredCellKeys.has(`${fac.facility_id}::${med.id}`)
-          )
-      ),
-    [medicineOptions, medicineFilter, visibleFacilities, filteredCellKeys]
-  );
-
-  const selectedCell = useMemo(
-    () => (selectedCellKey ? (enrichedMap.get(selectedCellKey) ?? null) : null),
-    [selectedCellKey, enrichedMap]
-  );
-
-  useEffect(() => {
-    if (!selectedCell) return;
-    batchDrawerRef.current?.focus({ preventScroll: true });
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setFilterState((prev) => ({ ...prev, selectedCellKey: null }));
-        lastCellBtnRef.current?.focus({ preventScroll: true });
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [selectedCell]);
-
-  const hasActiveFilters =
-    facilityFilter !== 'all' ||
-    medicineFilter !== 'all' ||
-    riskFilter !== 'all' ||
-    searchQuery.trim().length > 0;
-
-  const clearFilters = () =>
-    updateFilters({
-      facilityFilter: 'all',
-      medicineFilter: 'all',
-      riskFilter: 'all',
-      searchQuery: '',
-    });
-
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
-    setIsUploading(true);
-    setUploadError(null);
-    setUploadSuccess(null);
-    try {
-      const response = await apiClient.uploadInventory(file, 'uploaded');
-      setUploadSuccess(response);
-      setScenario('uploaded');
-      setUploadNonce((n) => n + 1);
-    } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Failed to upload inventory CSV.'
-      );
-    } finally {
-      setIsUploading(false);
-    }
-  };
+  const filters = useInventoryFilters({
+    scenario,
+    data,
+    allCells,
+    medicineOptions,
+    enrichedMap,
+  });
 
   const liveAnnouncement = useMemo(() => {
     if (isUploading) return 'Uploading inventory CSV file.';
@@ -214,22 +41,22 @@ export function InventoryPage() {
     if (uploadSuccess) {
       return `Uploaded ${uploadSuccess.filename}: ${uploadSuccess.rows_accepted} rows accepted across ${uploadSuccess.facilities_count} facilities.`;
     }
-    if (selectedCell) {
-      return `Selected ${selectedCell.item.medicine_name} at ${selectedCell.item.facility_name}: ${selectedCell.item.batches.length} batch records displayed.`;
+    if (filters.selectedCell) {
+      return `Selected ${filters.selectedCell.item.medicine_name} at ${filters.selectedCell.item.facility_name}: ${filters.selectedCell.item.batches.length} batch records displayed.`;
     }
     if (!isLoading && data) {
-      return `Showing ${filteredCells.length} inventory records across ${visibleFacilities.length} facilities.`;
+      return `Showing ${filters.filteredCells.length} inventory records across ${filters.visibleFacilities.length} facilities.`;
     }
     return '';
   }, [
     isUploading,
     uploadError,
     uploadSuccess,
-    selectedCell,
+    filters.selectedCell,
+    filters.filteredCells.length,
+    filters.visibleFacilities.length,
     isLoading,
     data,
-    filteredCells.length,
-    visibleFacilities.length,
   ]);
 
   if (error) {
@@ -257,7 +84,9 @@ export function InventoryPage() {
             accept=".csv,text/csv"
             aria-label="Upload inventory CSV file"
             className="sr-only"
-            onChange={handleFileChange}
+            onChange={(e) => {
+              void handleFileChange(e);
+            }}
           />
           <button
             type="button"
@@ -283,74 +112,34 @@ export function InventoryPage() {
       <InventoryFiltersBar
         facilities={data?.facilities.facilities ?? []}
         medicineOptions={medicineOptions}
-        facilityFilter={facilityFilter}
-        medicineFilter={medicineFilter}
-        riskFilter={riskFilter}
-        searchQuery={searchQuery}
-        hasActiveFilters={hasActiveFilters}
-        onFacilityChange={(value) => updateFilters({ facilityFilter: value })}
-        onMedicineChange={(value) => updateFilters({ medicineFilter: value })}
-        onRiskChange={(value) => updateFilters({ riskFilter: value })}
-        onSearchChange={(value) => updateFilters({ searchQuery: value })}
-        onClearFilters={clearFilters}
+        facilityFilter={filters.activeFilters.facilityFilter}
+        medicineFilter={filters.activeFilters.medicineFilter}
+        riskFilter={filters.activeFilters.riskFilter}
+        searchQuery={filters.activeFilters.searchQuery}
+        hasActiveFilters={filters.hasActiveFilters}
+        onFacilityChange={(v) => filters.updateFilters({ facilityFilter: v })}
+        onMedicineChange={(v) => filters.updateFilters({ medicineFilter: v })}
+        onRiskChange={(v) => filters.updateFilters({ riskFilter: v })}
+        onSearchChange={(v) => filters.updateFilters({ searchQuery: v })}
+        onClearFilters={filters.clearFilters}
       />
 
-      {!data && (
-        <div className="panel-card">
-          <Skeleton lines={5} height="2.25rem" label="Loading inventory matrix" />
-        </div>
-      )}
-      {data && filteredCells.length === 0 && (
-        <EmptyState
-          title="No inventory matches current filters"
-          description="Try clearing the search query or widening the facility, medicine, or risk filters."
-          action={
-            hasActiveFilters ? (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={clearFilters}
-              >
-                Reset filters
-              </button>
-            ) : undefined
-          }
-        />
-      )}
-      {data && filteredCells.length > 0 && (
-        <>
-          <InventoryMatrixTable
-            scenario={scenario}
-            visibleFacilities={visibleFacilities}
-            visibleMedicines={visibleMedicines}
-            enrichedMap={enrichedMap}
-            filteredCellKeys={filteredCellKeys}
-            selectedCellKey={selectedCellKey}
-            lastCellBtnRef={lastCellBtnRef}
-            onSelectCell={(nextKey) => updateFilters({ selectedCellKey: nextKey })}
-          />
-
-          {selectedCell ? (
-            <InventoryBatchDrawer
-              selectedCell={selectedCell}
-              drawerRef={batchDrawerRef}
-              onClose={() => {
-                updateFilters({ selectedCellKey: null });
-                lastCellBtnRef.current?.focus({ preventScroll: true });
-              }}
-            />
-          ) : null}
-
-          <DataTable
-            caption="Filtered Inventory Records"
-            captionSubtitle={`${filteredCells.length} facility-medicine records matching current filters`}
-            columns={INVENTORY_FLAT_COLUMNS}
-            rows={filteredCells}
-            getRowKey={(c) => `${c.item.facility_id}::${c.item.medicine_id}`}
-            initialSort={{ key: 'cover', direction: 'asc' }}
-          />
-        </>
-      )}
+      <InventoryContentBody
+        hasData={Boolean(data)}
+        scenario={scenario}
+        visibleFacilities={filters.visibleFacilities}
+        visibleMedicines={filters.visibleMedicines}
+        enrichedMap={enrichedMap}
+        filteredCells={filters.filteredCells}
+        filteredCellKeys={filters.filteredCellKeys}
+        selectedCellKey={filters.activeFilters.selectedCellKey}
+        selectedCell={filters.selectedCell}
+        hasActiveFilters={filters.hasActiveFilters}
+        batchDrawerRef={filters.batchDrawerRef}
+        lastCellBtnRef={filters.lastCellBtnRef}
+        onClearFilters={filters.clearFilters}
+        onSelectCell={(nextKey) => filters.updateFilters({ selectedCellKey: nextKey })}
+      />
     </PageFrame>
   );
 }
