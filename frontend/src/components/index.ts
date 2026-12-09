@@ -10,3 +10,4 @@ export { PageFrame } from './PageFrame';
 export { RiskBadge } from './RiskBadge';
 export { Skeleton } from './Skeleton';
 export { StatCard } from './StatCard';
+export type { StatCardProps } from './StatCard';

@@ -1,6 +1,7 @@
 import type { InsightsOptionsBundle } from '../../hooks/useAiExplanation';
 import type { ExplainResponse } from '../../types';
 import { AiInsightsIcon, AlertCircleIcon } from '../Icons';
+import { SelectField } from '../SelectField';
 import { EmptyState, ErrorState, Skeleton } from '../index';
 import type { NamedOption } from '../../utils/supplyFormatting';
 import { ExplanationResult } from './ExplanationResult';
@@ -35,19 +36,51 @@ interface InsightsControlsBarProps {
   onExplain: () => void;
 }
 
-export function InsightsControlsBar({
-  isLoading,
-  data,
-  facilityId,
-  medicineId,
-  medicineOptions,
+function InsightsQuestionAndSubmit({
   question,
+  canSubmit,
   isExplaining,
-  onFacilityChange,
-  onMedicineChange,
   onQuestionChange,
   onExplain,
-}: Readonly<InsightsControlsBarProps>) {
+}: Readonly<{
+  question: string;
+  canSubmit: boolean;
+  isExplaining: boolean;
+  onQuestionChange: (q: string) => void;
+  onExplain: () => void;
+}>) {
+  return (
+    <>
+      <div className="field-group inventory-search">
+        <label htmlFor="insights-question-input" className="field-label">
+          Optional question
+        </label>
+        <input
+          id="insights-question-input"
+          type="text"
+          className="field-control"
+          placeholder="e.g., Why is stockout occurring and how can we prevent it?"
+          value={question}
+          onChange={(e) => {
+            onQuestionChange(e.target.value);
+          }}
+        />
+      </div>
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={isExplaining || !canSubmit}
+        onClick={onExplain}
+      >
+        <AiInsightsIcon />
+        <span>{isExplaining ? 'Explaining...' : 'Explain'}</span>
+      </button>
+    </>
+  );
+}
+
+export function InsightsControlsBar(props: Readonly<InsightsControlsBarProps>) {
+  const { isLoading, data, facilityId, medicineId, medicineOptions } = props;
   if (isLoading || !data) {
     return (
       <section className="inventory-toolbar" aria-label="Explanation controls">
@@ -55,68 +88,34 @@ export function InsightsControlsBar({
       </section>
     );
   }
+  const facilityOptions = data.facilities.facilities.map((fac) => ({
+    id: fac.facility_id,
+    name: fac.name,
+  }));
   return (
     <section className="inventory-toolbar" aria-label="Explanation controls">
       <div className="inventory-filters">
-        <div className="field-group">
-          <label htmlFor="insights-facility-select" className="field-label">
-            Facility
-          </label>
-          <select
-            id="insights-facility-select"
-            className="field-control"
-            value={facilityId}
-            onChange={(e) => onFacilityChange(e.target.value)}
-          >
-            {data.facilities.facilities.map((fac) => (
-              <option key={fac.facility_id} value={fac.facility_id}>
-                {fac.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field-group">
-          <label htmlFor="insights-medicine-select" className="field-label">
-            Medicine
-          </label>
-          <select
-            id="insights-medicine-select"
-            className="field-control"
-            value={medicineId}
-            onChange={(e) => onMedicineChange(e.target.value)}
-          >
-            {medicineOptions.map((med) => (
-              <option key={med.id} value={med.id}>
-                {med.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field-group inventory-search">
-          <label htmlFor="insights-question-input" className="field-label">
-            Optional question
-          </label>
-          <input
-            id="insights-question-input"
-            type="text"
-            className="field-control"
-            placeholder="e.g., Why is stockout occurring and how can we prevent it?"
-            value={question}
-            onChange={(e) => onQuestionChange(e.target.value)}
-          />
-        </div>
-
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={isExplaining || !facilityId || !medicineId}
-          onClick={onExplain}
-        >
-          <AiInsightsIcon />
-          <span>{isExplaining ? 'Explaining...' : 'Explain'}</span>
-        </button>
+        <SelectField
+          id="insights-facility-select"
+          label="Facility"
+          value={facilityId}
+          options={facilityOptions}
+          onChange={props.onFacilityChange}
+        />
+        <SelectField
+          id="insights-medicine-select"
+          label="Medicine"
+          value={medicineId}
+          options={medicineOptions}
+          onChange={props.onMedicineChange}
+        />
+        <InsightsQuestionAndSubmit
+          question={props.question}
+          canSubmit={Boolean(facilityId && medicineId)}
+          isExplaining={props.isExplaining}
+          onQuestionChange={props.onQuestionChange}
+          onExplain={props.onExplain}
+        />
       </div>
     </section>
   );

@@ -7,7 +7,7 @@ import {
   type MedicineOption,
 } from '../components/inventory/inventoryHelpers';
 import { useAppState } from '../context/AppStateContext';
-import type { ForecastItem, UploadInventoryResponse } from '../types';
+import type { ForecastItem, ScenarioId, UploadInventoryResponse } from '../types';
 import { fetchScenarioCoreBundle } from '../utils/supplyFormatting';
 
 function buildEnrichedMap(data: InventoryBundle | null): Map<string, EnrichedCell> {
@@ -41,26 +41,15 @@ function collectMedicineOptions(data: InventoryBundle | null): MedicineOption[] 
   return Array.from(seen.values()).sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export function useInventoryData() {
-  const { scenario, setScenario } = useAppState();
+function useInventoryUpload(
+  setScenario: (s: ScenarioId) => void,
+  onUploaded: () => void
+) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] =
     useState<UploadInventoryResponse | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [uploadNonce, setUploadNonce] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const query = useApiQuery<InventoryBundle>(
-    (signal) => fetchScenarioCoreBundle(scenario, signal),
-    [scenario, uploadNonce]
-  );
-
-  const enrichedMap = useMemo(() => buildEnrichedMap(query.data), [query.data]);
-  const allCells = useMemo(() => Array.from(enrichedMap.values()), [enrichedMap]);
-  const medicineOptions = useMemo(
-    () => collectMedicineOptions(query.data),
-    [query.data]
-  );
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -74,7 +63,7 @@ export function useInventoryData() {
       const response = await apiClient.uploadInventory(file, 'uploaded');
       setUploadSuccess(response);
       setScenario('uploaded');
-      setUploadNonce((n) => n + 1);
+      onUploaded();
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Failed to upload inventory CSV.'
@@ -85,17 +74,41 @@ export function useInventoryData() {
   };
 
   return {
-    ...query,
-    scenario,
-    enrichedMap,
-    allCells,
-    medicineOptions,
     isUploading,
     uploadSuccess,
     uploadError,
     setUploadError,
     fileInputRef,
     handleFileChange,
+  };
+}
+
+export function useInventoryData() {
+  const { scenario, setScenario } = useAppState();
+  const [uploadNonce, setUploadNonce] = useState(0);
+
+  const query = useApiQuery<InventoryBundle>(
+    (signal) => fetchScenarioCoreBundle(scenario, signal),
+    [scenario, uploadNonce]
+  );
+
+  const enrichedMap = useMemo(() => buildEnrichedMap(query.data), [query.data]);
+  const allCells = useMemo(() => Array.from(enrichedMap.values()), [enrichedMap]);
+  const medicineOptions = useMemo(
+    () => collectMedicineOptions(query.data),
+    [query.data]
+  );
+  const upload = useInventoryUpload(setScenario, () => {
+    setUploadNonce((n) => n + 1);
+  });
+
+  return {
+    ...query,
+    scenario,
+    enrichedMap,
+    allCells,
+    medicineOptions,
+    ...upload,
   };
 }
 

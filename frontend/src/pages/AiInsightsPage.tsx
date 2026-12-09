@@ -7,32 +7,15 @@ import {
 import { useAiExplanation } from '../hooks/useAiExplanation';
 
 export function AiInsightsPage() {
-  const {
-    data,
-    isLoading,
-    error,
-    retry,
-    facilityId,
-    medicineId,
-    medicineOptions,
-    question,
-    setQuestion,
-    isExplaining,
-    explanation,
-    explainError,
-    liveAnnouncement,
-    handleFacilityChange,
-    handleMedicineChange,
-    handleExplain,
-  } = useAiExplanation();
+  const ai = useAiExplanation();
 
-  if (error) {
+  if (ai.error) {
     return (
       <PageErrorView
         pageTitle="AI Decision Intelligence"
         errorTitle="Unable to load facility and medicine options"
-        message={error.message}
-        onRetry={retry}
+        message={ai.error.message}
+        onRetry={ai.retry}
       />
     );
   }
@@ -41,32 +24,32 @@ export function AiInsightsPage() {
     <PageFrame
       title="AI Decision Intelligence"
       subtitle="Inspect root causes, affected facilities, ranked risk factors, and recommended interventions for any facility-medicine pair."
-      liveText={liveAnnouncement}
+      liveText={ai.liveAnnouncement}
     >
       <InsightsDisclaimerBanner />
 
       <InsightsControlsBar
-        isLoading={isLoading}
-        data={data}
-        facilityId={facilityId}
-        medicineId={medicineId}
-        medicineOptions={medicineOptions}
-        question={question}
-        isExplaining={isExplaining}
-        onFacilityChange={handleFacilityChange}
-        onMedicineChange={handleMedicineChange}
-        onQuestionChange={setQuestion}
+        isLoading={ai.isLoading}
+        data={ai.data}
+        facilityId={ai.facilityId}
+        medicineId={ai.medicineId}
+        medicineOptions={ai.medicineOptions}
+        question={ai.question}
+        isExplaining={ai.isExplaining}
+        onFacilityChange={ai.handleFacilityChange}
+        onMedicineChange={ai.handleMedicineChange}
+        onQuestionChange={ai.setQuestion}
         onExplain={() => {
-          void handleExplain();
+          void ai.handleExplain();
         }}
       />
 
       <InsightsOutputSection
-        explainError={explainError}
-        isExplaining={isExplaining}
-        explanation={explanation}
+        explainError={ai.explainError}
+        isExplaining={ai.isExplaining}
+        explanation={ai.explanation}
         onRetry={() => {
-          void handleExplain();
+          void ai.handleExplain();
         }}
       />
     </PageFrame>

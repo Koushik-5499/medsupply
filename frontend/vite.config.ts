@@ -1,32 +1,34 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
+const VENDOR_CHUNKS: readonly (readonly [string, readonly string[]])[] = [
+  ['vendor-map', ['leaflet']],
+  ['vendor-charts', ['recharts', 'd3-', 'victory-vendor']],
+  ['vendor-react', ['react-router', 'react-dom', '/react/']],
+];
+
+function resolveVendorChunk(id: string): string | null {
+  if (!id.includes('node_modules')) {
+    return null;
+  }
+  const match = VENDOR_CHUNKS.find(([, markers]) =>
+    markers.some((marker) => id.includes(marker))
+  );
+  return match ? match[0] : null;
+}
+
 export default defineConfig({
   plugins: [react()],
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id: string) {
-          if (id.includes('node_modules')) {
-            if (id.includes('leaflet')) {
-              return 'vendor-map';
-            }
-            if (
-              id.includes('recharts') ||
-              id.includes('d3-') ||
-              id.includes('victory-vendor')
-            ) {
-              return 'vendor-charts';
-            }
-            if (
-              id.includes('react-router') ||
-              id.includes('react-dom') ||
-              id.includes('/react/')
-            ) {
-              return 'vendor-react';
-            }
-          }
-          return undefined;
+        codeSplitting: {
+          groups: [
+            {
+              debugName: 'vendor-chunks',
+              name: resolveVendorChunk,
+            },
+          ],
         },
       },
     },
@@ -35,7 +37,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: process.env.VITE_API_BASE_URL || 'http://localhost:8000',
+        target: process.env.VITE_API_BASE_URL ?? 'http://localhost:8000',
         changeOrigin: true,
       },
     },

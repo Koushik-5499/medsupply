@@ -1,14 +1,16 @@
+function isPrimitiveParam(value: unknown): value is string | number | boolean {
+  return (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  );
+}
+
 export function buildQuery(params?: object): string {
   if (!params) return '';
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (
-      value !== undefined &&
-      value !== '' &&
-      (typeof value === 'string' ||
-        typeof value === 'number' ||
-        typeof value === 'boolean')
-    ) {
+    if (isPrimitiveParam(value) && value !== '') {
       search.set(key, String(value));
     }
   }
@@ -43,11 +45,12 @@ export function createTimeoutHandle(
   outerSignal?: AbortSignal
 ): TimeoutHandle {
   const controller = new AbortController();
-  const timeoutId = globalThis.setTimeout(
-    () => controller.abort(new DOMException('Request timed out.', 'TimeoutError')),
-    timeoutMs
-  );
-  const onOuterAbort = () => controller.abort(outerSignal?.reason);
+  const timeoutId = globalThis.setTimeout(() => {
+    controller.abort(new DOMException('Request timed out.', 'TimeoutError'));
+  }, timeoutMs);
+  const onOuterAbort = () => {
+    controller.abort(outerSignal?.reason);
+  };
   outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
 
   return {
@@ -58,4 +61,3 @@ export function createTimeoutHandle(
     },
   };
 }
-

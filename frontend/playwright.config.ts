@@ -4,7 +4,16 @@ const BACKEND_PORT = 18000;
 const FRONTEND_PORT = 15173;
 const E2E_API_KEY = 'e2e-demo-shared-key';
 const usePreview = process.env.E2E_PREVIEW === 'true';
-const externalTargetUrl = process.env.E2E_TARGET_URL?.replace(/\/+$/, '');
+function stripTrailingSlashes(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return url.slice(0, end);
+}
+
+const externalTargetUrl = stripTrailingSlashes(process.env.E2E_TARGET_URL);
 
 export default defineConfig({
   testDir: './e2e',

@@ -29,50 +29,36 @@ export interface MedicineOption {
   coldChain: boolean;
 }
 
+function resolveCellStyle(
+  riskLevel: RiskLevel,
+  daysOfCover: number | null
+): { cellKind: EnrichedCell['cellKind']; statusLabel: string } {
+  if (riskLevel === 'critical') {
+    return { cellKind: 'low', statusLabel: 'Low (Critical)' };
+  }
+  if (riskLevel === 'high') {
+    return { cellKind: 'high-risk', statusLabel: 'Low' };
+  }
+  if (daysOfCover === null || daysOfCover >= 30) {
+    return { cellKind: 'surplus', statusLabel: 'Surplus' };
+  }
+  return { cellKind: 'watch', statusLabel: 'Balanced' };
+}
+
 export function classifyMatrixCell(
   item: InventoryItem,
   forecast: ForecastItem | null
 ): EnrichedCell {
   const riskLevel = forecast?.risk_level ?? 'low';
   const daysOfCover = forecast?.days_to_stockout ?? null;
-
-  if (riskLevel === 'critical') {
-    return {
-      item,
-      forecast,
-      riskLevel,
-      daysOfCover,
-      cellKind: 'low',
-      statusLabel: 'Low (Critical)',
-    };
-  }
-  if (riskLevel === 'high') {
-    return {
-      item,
-      forecast,
-      riskLevel,
-      daysOfCover,
-      cellKind: 'high-risk',
-      statusLabel: 'Low',
-    };
-  }
-  if (daysOfCover === null || daysOfCover >= 30) {
-    return {
-      item,
-      forecast,
-      riskLevel,
-      daysOfCover,
-      cellKind: 'surplus',
-      statusLabel: 'Surplus',
-    };
-  }
+  const { cellKind, statusLabel } = resolveCellStyle(riskLevel, daysOfCover);
   return {
     item,
     forecast,
     riskLevel,
     daysOfCover,
-    cellKind: 'watch',
-    statusLabel: 'Balanced',
+    cellKind,
+    statusLabel,
   };
 }
 

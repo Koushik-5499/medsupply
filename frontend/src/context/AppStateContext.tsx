@@ -47,22 +47,26 @@ export interface AppStateProviderProps {
   initialScenario?: ScenarioId;
 }
 
-export function AppStateProvider({
-  children,
-  initialTheme,
-  initialScenario = 'challenge',
-}: AppStateProviderProps) {
-  const [theme, setThemeState] = useState<ThemeMode>(
-    () => initialTheme ?? readInitialTheme()
-  );
-  const [scenario, setScenarioState] = useState<ScenarioId>(initialScenario);
-  const [hasUploadedScenario, setHasUploadedScenario] = useState<boolean>(
-    initialScenario === 'uploaded'
-  );
-  const [userRole, setUserRoleState] = useState<ClientUserRole>(() =>
-    apiClient.getDefaultRole()
-  );
+function useUploadedProbe(onDetected: () => void): void {
+  useEffect(() => {
+    const controller = new AbortController();
+    apiClient
+      .getHealth({ signal: controller.signal })
+      .then((health) => {
+        if (health.available_scenarios.includes('uploaded')) {
+          onDetected();
+        }
+      })
+      .catch(() => {
+        // Ignore startup probe failure when offline; pages render ErrorState with Retry.
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [onDetected]);
+}
 
+function useThemeSync(theme: ThemeMode): void {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
@@ -71,43 +75,43 @@ export function AppStateProvider({
       // Ignore storage write restrictions
     }
   }, [theme]);
+}
 
-  useEffect(() => {
-    const controller = new AbortController();
-    apiClient
-      .getHealth({ signal: controller.signal })
-      .then((health) => {
-        if (health.available_scenarios.includes('uploaded')) {
-          setHasUploadedScenario(true);
-        }
-      })
-      .catch(() => {
-        // Ignore startup probe failure when offline; pages render ErrorState with Retry.
-      });
-    return () => controller.abort();
+function useRoleAndThemeState(initialTheme?: ThemeMode) {
+  const [theme, setTheme] = useState<ThemeMode>(
+    () => initialTheme ?? readInitialTheme()
+  );
+  const [userRole, setUserRole] = useState<ClientUserRole>(() =>
+    apiClient.getDefaultRole()
+  );
+  useThemeSync(theme);
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
+  return { theme, setTheme, toggleTheme, userRole, setUserRole };
+}
+
+export function AppStateProvider({
+  children,
+  initialTheme,
+  initialScenario = 'challenge',
+}: Readonly<AppStateProviderProps>) {
+  const { theme, setTheme, toggleTheme, userRole, setUserRole } =
+    useRoleAndThemeState(initialTheme);
+  const [scenario, setScenarioState] = useState<ScenarioId>(initialScenario);
+  const [hasUploadedScenario, setHasUploadedScenario] = useState<boolean>(
+    initialScenario === 'uploaded'
+  );
+  const markUploadedScenario = useCallback(() => {
+    setHasUploadedScenario(true);
+  }, []);
+  useUploadedProbe(markUploadedScenario);
 
   const setScenario = useCallback((next: ScenarioId) => {
     if (next === 'uploaded') {
       setHasUploadedScenario(true);
     }
     setScenarioState(next);
-  }, []);
-
-  const markUploadedScenario = useCallback(() => {
-    setHasUploadedScenario(true);
-  }, []);
-
-  const setUserRole = useCallback((next: ClientUserRole) => {
-    setUserRoleState(next);
-  }, []);
-
-  const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next);
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   const value = useMemo(

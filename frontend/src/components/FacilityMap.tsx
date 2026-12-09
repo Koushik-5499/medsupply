@@ -114,6 +114,54 @@ function MapLegend() {
   );
 }
 
+function FacilityMapHeader({
+  viewMode,
+  onChangeMode,
+}: Readonly<{
+  viewMode: 'map' | 'table';
+  onChangeMode: (next: 'map' | 'table') => void;
+}>) {
+  return (
+    <div className="panel-header">
+      <div>
+        <h2 id="facility-map-title" className="panel-title">
+          Facility Inventory Overview
+        </h2>
+        <p className="panel-description">
+          Geographic status across facilities with popup summaries and table alternative.
+        </p>
+      </div>
+
+      <div
+        className="view-toggle"
+        role="group"
+        aria-label="Facility overview display mode"
+      >
+        <button
+          type="button"
+          className="view-toggle-btn"
+          aria-pressed={viewMode === 'map'}
+          onClick={() => {
+            onChangeMode('map');
+          }}
+        >
+          Map view
+        </button>
+        <button
+          type="button"
+          className="view-toggle-btn"
+          aria-pressed={viewMode === 'table'}
+          onClick={() => {
+            onChangeMode('table');
+          }}
+        >
+          Table alternative
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function FacilityMap({ facilities, forecasts }: Readonly<FacilityMapProps>) {
   const [viewMode, setViewMode] = useState<'map' | 'table'>('map');
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -144,41 +192,7 @@ export function FacilityMap({ facilities, forecasts }: Readonly<FacilityMapProps
 
   return (
     <section className="panel-card" aria-labelledby="facility-map-title">
-      <div className="panel-header">
-        <div>
-          <h2 id="facility-map-title" className="panel-title">
-            Facility Inventory Overview
-          </h2>
-          <p className="panel-description">
-            Geographic status across facilities with popup summaries and table
-            alternative.
-          </p>
-        </div>
-
-        <div
-          className="view-toggle"
-          role="group"
-          aria-label="Facility overview display mode"
-        >
-          <button
-            type="button"
-            className="view-toggle-btn"
-            aria-pressed={viewMode === 'map'}
-            onClick={() => setViewMode('map')}
-          >
-            Map view
-          </button>
-          <button
-            type="button"
-            className="view-toggle-btn"
-            aria-pressed={viewMode === 'table'}
-            onClick={() => setViewMode('table')}
-          >
-            Table alternative
-          </button>
-        </div>
-      </div>
-
+      <FacilityMapHeader viewMode={viewMode} onChangeMode={setViewMode} />
       <MapLegend />
 
       {viewMode === 'map' ? (

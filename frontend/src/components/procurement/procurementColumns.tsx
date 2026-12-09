@@ -141,49 +141,66 @@ export const SKIPPED_COLUMNS: DataTableColumn<SkippedProcurement>[] = [
   },
 ];
 
+function resolveImmediateAccent(immediateCount: number): 'critical' | 'low' {
+  return immediateCount > 0 ? 'critical' : 'low';
+}
+
+function buildProcurementStats(
+  data: ProcurementResponse | null,
+  isLoading: boolean
+) {
+  const summary = data?.summary;
+  const totalLines = summary ? summary.total_recommendations : 0;
+  const immediateCount = summary ? summary.immediate_orders : 0;
+  const totalUnits = summary ? summary.total_recommended_units : 0;
+  const costText = summary ? `$${summary.estimated_total_cost_usd.toFixed(2)}` : '$0.00';
+
+  return [
+    {
+      title: 'Total Reorder Lines',
+      value: totalLines,
+      subtitle: 'Within 14-day reorder window',
+      icon: <ProcurementIcon />,
+      accent: 'brand' as const,
+      loading: isLoading,
+    },
+    {
+      title: 'Immediate Orders',
+      value: immediateCount,
+      subtitle: 'At or below reorder point',
+      icon: <CriticalRiskIcon />,
+      accent: resolveImmediateAccent(immediateCount),
+      loading: isLoading,
+    },
+    {
+      title: 'Recommended Units',
+      value: totalUnits,
+      subtitle: 'To restore 30-day target buffer',
+      icon: <InventoryIcon />,
+      accent: 'brand' as const,
+      loading: isLoading,
+    },
+    {
+      title: 'Estimated Order Cost',
+      value: costText,
+      subtitle: 'Simulated supplier cost',
+      icon: <ProcurementIcon />,
+      accent: 'brand' as const,
+      loading: isLoading,
+    },
+  ];
+}
+
 export function ProcurementSummaryGrid({
   data,
   isLoading,
 }: Readonly<{ data: ProcurementResponse | null; isLoading: boolean }>) {
-  const immediateCount = data?.summary.immediate_orders ?? 0;
-  const costText = data
-    ? `$${data.summary.estimated_total_cost_usd.toFixed(2)}`
-    : '$0.00';
-
+  const cards = buildProcurementStats(data, isLoading);
   return (
     <section className="stats-grid" aria-label="Procurement summary metrics">
-      <StatCard
-        title="Total Reorder Lines"
-        value={data?.summary.total_recommendations ?? 0}
-        subtitle="Within 14-day reorder window"
-        icon={<ProcurementIcon />}
-        accent="brand"
-        loading={isLoading}
-      />
-      <StatCard
-        title="Immediate Orders"
-        value={immediateCount}
-        subtitle="At or below reorder point"
-        icon={<CriticalRiskIcon />}
-        accent={immediateCount > 0 ? 'critical' : 'low'}
-        loading={isLoading}
-      />
-      <StatCard
-        title="Recommended Units"
-        value={data?.summary.total_recommended_units ?? 0}
-        subtitle="To restore 30-day target buffer"
-        icon={<InventoryIcon />}
-        accent="brand"
-        loading={isLoading}
-      />
-      <StatCard
-        title="Estimated Order Cost"
-        value={costText}
-        subtitle="Simulated supplier cost"
-        icon={<ProcurementIcon />}
-        accent="brand"
-        loading={isLoading}
-      />
+      {cards.map((card) => (
+        <StatCard key={card.title} {...card} />
+      ))}
     </section>
   );
 }

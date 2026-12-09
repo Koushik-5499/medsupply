@@ -1,8 +1,32 @@
 import type {
+  ExplainFactor,
   ExplainResponse,
   RedistributionProposal,
   ScenarioDataset,
 } from '../../types';
+
+function buildProposalFactors(proposal: RedistributionProposal): ExplainFactor[] {
+  return [
+    {
+      label: 'Expiry Rescue',
+      value: `${proposal.expiry_benefit} units saved`,
+      impact: proposal.expiry_benefit > 0 ? 'positive' : 'neutral',
+      weight: 0.4,
+    },
+    {
+      label: 'Transit Time',
+      value: `${proposal.transit_hours}h (${proposal.distance_km} km)`,
+      impact: 'positive',
+      weight: 0.3,
+    },
+    {
+      label: 'Cold-Chain Safety',
+      value: proposal.cold_chain_required ? '2-8C verified' : 'Ambient compatible',
+      impact: 'positive',
+      weight: 0.3,
+    },
+  ];
+}
 
 export function buildProposalExplanation(
   proposal: RedistributionProposal,
@@ -35,29 +59,37 @@ export function buildProposalExplanation(
       },
     ],
     confidence: 0.91,
-    factors: [
-      {
-        label: 'Expiry Rescue',
-        value: `${proposal.expiry_benefit} units saved`,
-        impact: proposal.expiry_benefit > 0 ? 'positive' : 'neutral',
-        weight: 0.4,
-      },
-      {
-        label: 'Transit Time',
-        value: `${proposal.transit_hours}h (${proposal.distance_km} km)`,
-        impact: 'positive',
-        weight: 0.3,
-      },
-      {
-        label: 'Cold-Chain Safety',
-        value: proposal.cold_chain_required ? '2-8C verified' : 'Ambient compatible',
-        impact: 'positive',
-        weight: 0.3,
-      },
-    ],
+    factors: buildProposalFactors(proposal),
     source: 'rules',
     generated_at: now,
   };
+}
+
+function buildNetworkFactors(
+  dataset: ScenarioDataset,
+  criticalCount: number,
+  expiryUnits: number
+): ExplainFactor[] {
+  return [
+    {
+      label: 'Critical Stockout Alerts',
+      value: `${criticalCount} facility-medicine pairs`,
+      impact: criticalCount > 0 ? 'negative' : 'positive',
+      weight: 0.45,
+    },
+    {
+      label: 'Expiry Wastage Exposure',
+      value: `${expiryUnits} units within ${dataset.expiry.horizon_days}d`,
+      impact: expiryUnits > 0 ? 'negative' : 'positive',
+      weight: 0.35,
+    },
+    {
+      label: 'Redistribution Coverage',
+      value: `${dataset.redistribution.summary.total} actionable transfers`,
+      impact: 'positive',
+      weight: 0.2,
+    },
+  ];
 }
 
 export function buildNetworkExplanation(
@@ -91,28 +123,8 @@ export function buildNetworkExplanation(
       },
     ],
     confidence: 0.87,
-    factors: [
-      {
-        label: 'Critical Stockout Alerts',
-        value: `${criticalCount} facility-medicine pairs`,
-        impact: criticalCount > 0 ? 'negative' : 'positive',
-        weight: 0.45,
-      },
-      {
-        label: 'Expiry Wastage Exposure',
-        value: `${expiryUnits} units within ${dataset.expiry.horizon_days}d`,
-        impact: expiryUnits > 0 ? 'negative' : 'positive',
-        weight: 0.35,
-      },
-      {
-        label: 'Redistribution Coverage',
-        value: `${dataset.redistribution.summary.total} actionable transfers`,
-        impact: 'positive',
-        weight: 0.2,
-      },
-    ],
+    factors: buildNetworkFactors(dataset, criticalCount, expiryUnits),
     source: 'rules',
     generated_at: now,
   };
 }
-

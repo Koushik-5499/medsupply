@@ -41,6 +41,32 @@ function ForecastMetaRow({ forecast }: Readonly<{ forecast: ForecastItem }>) {
   );
 }
 
+function ForecastDrawerHeader({
+  forecast,
+  onClose,
+}: Readonly<{
+  forecast: ForecastItem;
+  onClose: () => void;
+}>) {
+  return (
+    <div className="panel-header">
+      <div>
+        <h2 id="forecast-drawer-title" className="panel-title">
+          {forecast.medicine_name} — {forecast.facility_name}
+        </h2>
+        <p className="panel-description">
+          Forecast detail & {forecast.history_days_used}-day consumption velocity
+          breakdown
+        </p>
+      </div>
+      <button type="button" className="btn btn-secondary" onClick={onClose}>
+        <CloseIcon />
+        <span>Close forecast details</span>
+      </button>
+    </div>
+  );
+}
+
 export function ForecastDetailDrawer({
   forecast,
   onClose,
@@ -57,14 +83,12 @@ export function ForecastDetailDrawer({
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     drawerRef.current?.focus({ preventScroll: true });
-
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
       }
     };
-
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
@@ -79,25 +103,8 @@ export function ForecastDetailDrawer({
       className="batch-detail-panel"
       aria-labelledby="forecast-drawer-title"
     >
-      <div className="panel-header">
-        <div>
-          <h2 id="forecast-drawer-title" className="panel-title">
-            {forecast.medicine_name} — {forecast.facility_name}
-          </h2>
-          <p className="panel-description">
-            Forecast detail & {forecast.history_days_used}-day consumption velocity
-            breakdown
-          </p>
-        </div>
-
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
-          <CloseIcon />
-          <span>Close forecast details</span>
-        </button>
-      </div>
-
+      <ForecastDrawerHeader forecast={forecast} onClose={onClose} />
       <ForecastMetaRow forecast={forecast} />
-
       <ConsumptionTrendChart forecast={forecast} />
     </section>
   );

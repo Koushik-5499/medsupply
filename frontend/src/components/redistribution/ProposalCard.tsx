@@ -126,14 +126,18 @@ function ProposalActionsFooter({
       <button
         type="button"
         className="btn btn-secondary"
-        onClick={() => onRequestDecision(proposal, 'reject')}
+        onClick={() => {
+          onRequestDecision(proposal, 'reject');
+        }}
       >
         Reject
       </button>
       <button
         type="button"
         className="btn btn-primary"
-        onClick={() => onRequestDecision(proposal, 'approve')}
+        onClick={() => {
+          onRequestDecision(proposal, 'approve');
+        }}
       >
         Approve
       </button>

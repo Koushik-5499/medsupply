@@ -31,13 +31,12 @@ function cycleFocus(container: HTMLElement, event: KeyboardEvent): void {
   const last = focusables[focusables.length - 1];
   const active = document.activeElement;
   const inside = active !== null && container.contains(active);
+  const target = event.shiftKey ? last : first;
+  const boundary = event.shiftKey ? first : last;
 
-  if (event.shiftKey && (active === first || !inside)) {
+  if (active === boundary || !inside) {
     event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && (active === last || !inside)) {
-    event.preventDefault();
-    first.focus();
+    target.focus();
   }
 }
 

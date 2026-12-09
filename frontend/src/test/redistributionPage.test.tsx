@@ -16,108 +16,93 @@ function renderRedistribution() {
   );
 }
 
+async function testProposalCardsAndConstraints() {
+  const { container } = renderRedistribution();
+  await screen.findByText(
+    /Facility B — District Health Hub → Facility A — Primary Health Clinic/i
+  );
+  expect(screen.getAllByRole('article').length).toBeGreaterThanOrEqual(7);
+  expect(container.querySelectorAll('.proposal-status-pill--pending')).toHaveLength(3);
+
+  const firstCard = screen
+    .getByRole('heading', {
+      name: /Facility B — District Health Hub → Facility A — Primary Health Clinic/i,
+    })
+    .closest('article');
+  expect(firstCard).not.toBeNull();
+  if (!firstCard) return;
+
+  expect(within(firstCard).getByText('15 units')).toBeInTheDocument();
+  expect(within(firstCard).getByText('1.5h (45.9 km)')).toBeInTheDocument();
+  expect(within(firstCard).getByText('15 units saved')).toBeInTheDocument();
+  for (const label of [
+    'Donor keeps safety stock',
+    'Arrives before stockout',
+    'Within transport capacity',
+    'Expiry still valid on arrival',
+    'Cold-chain match',
+  ]) {
+    expect(within(firstCard).getByText(label)).toBeInTheDocument();
+  }
+  expect(await axe(container)).toHaveNoViolations();
+}
+
+function confirmProposalDecision(
+  headingPattern: RegExp,
+  actionName: 'Approve' | 'Reject',
+  dialogPattern: RegExp,
+  confirmName: string
+) {
+  const card = screen.getByRole('heading', { name: headingPattern }).closest('article');
+  expect(card).not.toBeNull();
+  if (!card) return null;
+  fireEvent.click(within(card).getByRole('button', { name: actionName }));
+  const dialog = screen.getByRole('dialog', { name: dialogPattern });
+  expect(dialog).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button', { name: confirmName }));
+  return card;
+}
+
+async function testApproveAndRejectFlow() {
+  const { container } = renderRedistribution();
+  await screen.findByText(
+    /Facility B — District Health Hub → Facility A — Primary Health Clinic/i
+  );
+
+  const firstCard = confirmProposalDecision(
+    /Facility B — District Health Hub → Facility A — Primary Health Clinic/i,
+    'Approve',
+    /Approve transfer RED-CHAL-001/i,
+    'Confirm approval'
+  );
+  await waitFor(() => {
+    expect(screen.getByRole('status')).toHaveTextContent(/Transfer proposal RED-CHAL-001.*approved/i);
+  });
+  if (firstCard) expect(await within(firstCard).findByText('Approved')).toBeInTheDocument();
+
+  const secondCard = confirmProposalDecision(
+    /Facility C — Sub-District Clinic → Facility B — District Health Hub/i,
+    'Reject',
+    /Reject transfer RED-CHAL-003/i,
+    'Confirm rejection'
+  );
+  await waitFor(() => {
+    expect(screen.getByRole('status')).toHaveTextContent(/Transfer proposal RED-CHAL-003.*rejected/i);
+  });
+  if (secondCard) expect(await within(secondCard).findByText('Rejected')).toBeInTheDocument();
+  expect(await axe(container)).toHaveNoViolations();
+}
+
 describe('RedistributionPage', () => {
   beforeEach(() => {
     resetMockStore();
   });
-
-  it('displays proposal cards, Pending authorised review labels, and 5 constraint checks', async () => {
-    const { container } = renderRedistribution();
-
-    await screen.findByText(
-      /Facility B — District Health Hub → Facility A — Primary Health Clinic/i
-    );
-
-    const proposalCards = screen.getAllByRole('article');
-    // 4 StatCards + 3 ProposalCards = 7 articles; check 3 proposal status pills
-    expect(proposalCards.length).toBeGreaterThanOrEqual(7);
-    expect(container.querySelectorAll('.proposal-status-pill--pending')).toHaveLength(
-      3
-    );
-
-    const firstCard = screen
-      .getByRole('heading', {
-        name: /Facility B — District Health Hub → Facility A — Primary Health Clinic/i,
-      })
-      .closest('article');
-    expect(firstCard).not.toBeNull();
-    if (!firstCard) return;
-
-    expect(within(firstCard).getByText('15 units')).toBeInTheDocument();
-    expect(within(firstCard).getByText('1.5h (45.9 km)')).toBeInTheDocument();
-    expect(within(firstCard).getByText('15 units saved')).toBeInTheDocument();
-
-    // All 5 checklist items
-    expect(within(firstCard).getByText('Donor keeps safety stock')).toBeInTheDocument();
-    expect(within(firstCard).getByText('Arrives before stockout')).toBeInTheDocument();
-    expect(
-      within(firstCard).getByText('Within transport capacity')
-    ).toBeInTheDocument();
-    expect(
-      within(firstCard).getByText('Expiry still valid on arrival')
-    ).toBeInTheDocument();
-    expect(within(firstCard).getByText('Cold-chain match')).toBeInTheDocument();
-
-    expect(await axe(container)).toHaveNoViolations();
-  });
-
-  it('approves and rejects proposals via ConfirmDialog and announces decision in aria-live', async () => {
-    const { container } = renderRedistribution();
-
-    await screen.findByText(
-      /Facility B — District Health Hub → Facility A — Primary Health Clinic/i
-    );
-
-    const firstCard = screen
-      .getByRole('heading', {
-        name: /Facility B — District Health Hub → Facility A — Primary Health Clinic/i,
-      })
-      .closest('article');
-    expect(firstCard).not.toBeNull();
-    if (!firstCard) return;
-
-    // Approve first proposal via ConfirmDialog
-    fireEvent.click(within(firstCard).getByRole('button', { name: 'Approve' }));
-    const approveDialog = screen.getByRole('dialog', {
-      name: /Approve transfer RED-CHAL-001/i,
-    });
-    expect(approveDialog).toBeInTheDocument();
-
-    fireEvent.click(
-      within(approveDialog).getByRole('button', { name: 'Confirm approval' })
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(
-        /Transfer proposal RED-CHAL-001.*approved/i
-      );
-    });
-    expect(await within(firstCard).findByText('Approved')).toBeInTheDocument();
-
-    // Reject second proposal via ConfirmDialog
-    const secondCard = screen
-      .getByRole('heading', {
-        name: /Facility C — Sub-District Clinic → Facility B — District Health Hub/i,
-      })
-      .closest('article');
-    expect(secondCard).not.toBeNull();
-    if (!secondCard) return;
-
-    fireEvent.click(within(secondCard).getByRole('button', { name: 'Reject' }));
-    const rejectDialog = screen.getByRole('dialog', {
-      name: /Reject transfer RED-CHAL-003/i,
-    });
-    fireEvent.click(
-      within(rejectDialog).getByRole('button', { name: 'Confirm rejection' })
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(
-        /Transfer proposal RED-CHAL-003.*rejected/i
-      );
-    });
-    expect(await within(secondCard).findByText('Rejected')).toBeInTheDocument();
-
-    expect(await axe(container)).toHaveNoViolations();
-  });
+  it(
+    'displays proposal cards, Pending authorised review labels, and 5 constraint checks',
+    testProposalCardsAndConstraints
+  );
+  it(
+    'approves and rejects proposals via ConfirmDialog and announces decision in aria-live',
+    testApproveAndRejectFlow
+  );
 });

@@ -27,7 +27,9 @@ export function SelectField({
         id={id}
         className="field-control"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
       >
         {options.map((opt) => (
           <option key={opt.id} value={opt.id}>

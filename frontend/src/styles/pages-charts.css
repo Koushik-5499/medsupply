@@ -1,0 +1,188 @@
+/* Leaflet Facility Map */
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.facility-map-canvas {
+  width: 100%;
+  height: 340px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-inset);
+  overflow: hidden;
+  z-index: 1;
+}
+
+.facility-map-canvas .leaflet-popup-content-wrapper,
+.facility-map-canvas .leaflet-popup-tip {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.facility-map-canvas .leaflet-popup-close-button {
+  color: var(--text-secondary);
+}
+
+.facility-map-canvas .leaflet-popup-close-button:hover {
+  color: var(--text-primary);
+}
+
+.facility-map-canvas .leaflet-control-zoom a {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.facility-map-canvas .leaflet-control-zoom a:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.facility-map-canvas .leaflet-control-attribution {
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.facility-map-canvas .leaflet-control-attribution a {
+  color: var(--brand-soft-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.map-marker-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.map-marker-badge--shortage {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
+.map-marker-badge--surplus {
+  background-color: #047857;
+  color: #ffffff;
+}
+
+.map-marker-badge--balanced {
+  background-color: #0369a1;
+  color: #ffffff;
+}
+
+.facility-status-pill {
+  padding: 2px var(--space-2);
+}
+
+.facility-status-pill--shortage {
+  background-color: var(--risk-critical-bg);
+  border-color: var(--risk-critical-border);
+  color: var(--risk-critical-text);
+}
+
+.facility-status-pill--surplus {
+  background-color: var(--risk-low-bg);
+  border-color: var(--risk-low-border);
+  color: var(--risk-low-text);
+}
+
+.facility-status-pill--balanced {
+  background-color: var(--brand-soft-bg);
+  border-color: var(--brand-primary);
+  color: var(--brand-soft-text);
+}
+
+/* AI Recommendations Panel */
+.recommendations-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 820px) {
+  .recommendations-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.recommendation-card,
+.proposal-metrics,
+.factor-row {
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.recommendation-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.recommendation-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.recommendation-category {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--brand-soft-text);
+}
+
+.recommendation-title {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.recommendation-reason {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+
+.recommendation-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  min-width: 24px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--brand-soft-text);
+  text-decoration: none;
+}
+
+.recommendation-link:hover {
+  text-decoration: underline;
+}

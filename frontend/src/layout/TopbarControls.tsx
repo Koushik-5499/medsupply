@@ -19,6 +19,39 @@ interface TopbarControlsProps {
   onToggleTheme: () => void;
 }
 
+function ScenarioSwitcher({
+  scenario,
+  hasUploadedScenario,
+  onSelectScenario,
+}: Readonly<{
+  scenario: ScenarioId;
+  hasUploadedScenario: boolean;
+  onSelectScenario: (id: ScenarioId) => void;
+}>) {
+  const scenarios =
+    hasUploadedScenario || scenario === 'uploaded'
+      ? [...BASE_SCENARIOS, { id: 'uploaded' as const, label: 'Uploaded CSV' }]
+      : BASE_SCENARIOS;
+
+  return (
+    <div className="scenario-switcher" role="group" aria-label="Scenario switcher">
+      {scenarios.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          className="scenario-btn"
+          aria-pressed={scenario === option.id}
+          onClick={() => {
+            onSelectScenario(option.id);
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function TopbarControls({
   currentLabel,
   mobileMenuOpen,
@@ -30,11 +63,6 @@ export function TopbarControls({
   theme,
   onToggleTheme,
 }: Readonly<TopbarControlsProps>) {
-  const scenarios =
-    hasUploadedScenario || scenario === 'uploaded'
-      ? [...BASE_SCENARIOS, { id: 'uploaded' as const, label: 'Uploaded CSV' }]
-      : BASE_SCENARIOS;
-
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -49,28 +77,15 @@ export function TopbarControls({
         >
           <MenuIcon />
         </button>
-
         <span className="topbar-page-title">{currentLabel}</span>
       </div>
 
       <div className="topbar-controls">
-        <div
-          className="scenario-switcher"
-          role="group"
-          aria-label="Scenario switcher"
-        >
-          {scenarios.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              className="scenario-btn"
-              aria-pressed={scenario === option.id}
-              onClick={() => onSelectScenario(option.id)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <ScenarioSwitcher
+          scenario={scenario}
+          hasUploadedScenario={hasUploadedScenario}
+          onSelectScenario={onSelectScenario}
+        />
 
         <button
           type="button"

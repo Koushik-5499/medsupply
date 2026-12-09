@@ -62,20 +62,36 @@ export function normalizeError(err: unknown): ApiClientError {
   return new ApiClientError(0, 'NETWORK_ERROR', message, { retryable: true });
 }
 
+async function readErrorEnvelope(response: Response): Promise<ApiErrorEnvelope | null> {
+  try {
+    return (await response.json()) as ApiErrorEnvelope;
+  } catch {
+    return null;
+  }
+}
+
+function resolveHttpErrorMeta(
+  response: Response,
+  envelope: ApiErrorEnvelope | null,
+  shouldRetry: boolean
+) {
+  const code = envelope?.error.code ?? 'INTERNAL_ERROR';
+  const statusLabel = response.statusText || 'Request failed';
+  const message = envelope?.error.message ?? `HTTP ${response.status}: ${statusLabel}`;
+  const isTransientStatus = response.status >= 500 || response.status === 429;
+  return { code, message, retryable: shouldRetry && isTransientStatus };
+}
+
 export async function parseHttpError(
   response: Response,
   shouldRetry: boolean
 ): Promise<ApiClientError> {
-  let envelope: ApiErrorEnvelope | null = null;
-  try {
-    envelope = (await response.json()) as ApiErrorEnvelope;
-  } catch {
-    envelope = null;
-  }
-  const code = envelope?.error.code ?? 'INTERNAL_ERROR';
-  const fallback = `HTTP ${response.status}: ${response.statusText || 'Request failed'}`;
-  const message = envelope?.error.message ?? fallback;
-  const retryable = shouldRetry && (response.status >= 500 || response.status === 429);
+  const envelope = await readErrorEnvelope(response);
+  const { code, message, retryable } = resolveHttpErrorMeta(
+    response,
+    envelope,
+    shouldRetry
+  );
   return new ApiClientError(response.status, code, message, {
     details: envelope?.error.details,
     retryable,

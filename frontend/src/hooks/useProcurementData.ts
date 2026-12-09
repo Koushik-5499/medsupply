@@ -3,17 +3,19 @@ import { apiClient, useApiQuery } from '../api';
 import { useAppState } from '../context/AppStateContext';
 import type { ProcurementResponse, ProcurementUrgency } from '../types';
 
-function buildProcurementStatus(
-  isLoading: boolean,
-  error: Error | null,
-  data: ProcurementResponse | null,
-  filteredCount: number,
-  scenario: string
-): string {
-  if (isLoading) return `Loading procurement plan for ${scenario}.`;
-  if (error) return `Failed to load procurement recommendations: ${error.message}`;
-  if (!data) return '';
-  return `Showing ${filteredCount} supplier reorder recommendations (${data.summary.immediate_orders} immediate).`;
+function buildProcurementStatus(state: {
+  isLoading: boolean;
+  error: Error | null;
+  data: ProcurementResponse | null;
+  filteredCount: number;
+  scenario: string;
+}): string {
+  if (state.isLoading) return `Loading procurement plan for ${state.scenario}.`;
+  if (state.error) {
+    return `Failed to load procurement recommendations: ${state.error.message}`;
+  }
+  if (!state.data) return '';
+  return `Showing ${state.filteredCount} supplier reorder recommendations (${state.data.summary.immediate_orders} immediate).`;
 }
 
 export function useProcurementData() {
@@ -33,13 +35,13 @@ export function useProcurementData() {
 
   const liveStatus = useMemo(
     () =>
-      buildProcurementStatus(
-        query.isLoading,
-        query.error,
-        query.data,
-        filteredRows.length,
-        scenario
-      ),
+      buildProcurementStatus({
+        isLoading: query.isLoading,
+        error: query.error,
+        data: query.data,
+        filteredCount: filteredRows.length,
+        scenario,
+      }),
     [query.isLoading, query.error, query.data, filteredRows.length, scenario]
   );
 

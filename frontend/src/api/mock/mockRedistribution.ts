@@ -185,21 +185,25 @@ function findProposalInStore(
   });
 }
 
+function assertValidDecisionAction(decision: unknown): void {
+  if (decision !== 'approve' && decision !== 'reject') {
+    throw new MockApiError(422, {
+      error: {
+        code: 'INVALID_QUERY_PARAM',
+        message: "Decision must be either 'approve' or 'reject'.",
+        details: { decision },
+      },
+    });
+  }
+}
+
 export function decideRedistributionInStore(
   store: Partial<Record<ScenarioId, ScenarioDataset>>,
   id: string,
   body: RedistributionDecisionRequest,
   scenario?: ScenarioId
 ): RedistributionDecisionResponse {
-  if (body.decision !== 'approve' && body.decision !== 'reject') {
-    throw new MockApiError(422, {
-      error: {
-        code: 'INVALID_QUERY_PARAM',
-        message: "Decision must be either 'approve' or 'reject'.",
-        details: { decision: body.decision },
-      },
-    });
-  }
+  assertValidDecisionAction(body.decision);
 
   const { dataset: targetDataset, proposal } = findProposalInStore(store, id, scenario);
 

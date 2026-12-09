@@ -6,22 +6,18 @@ import { CriticalRiskIcon, InventoryIcon, PredictionsIcon } from '../Icons';
 
 type ExpiryActionCategory = 'Transfer' | 'Prioritise use' | 'Discount' | 'Return';
 
+const EXPIRY_ACTION_RULES: readonly (readonly [string, ExpiryActionCategory])[] = [
+  ['transfer', 'Transfer'],
+  ['redistribut', 'Transfer'],
+  ['discount', 'Discount'],
+  ['return', 'Return'],
+];
+
 function classifyExpiryAction(batch: ExpiryRiskBatch): ExpiryActionCategory {
   const lower = batch.suggested_action.toLowerCase();
-  if (lower.includes('transfer') || lower.includes('redistribut')) {
-    return 'Transfer';
-  }
-  if (lower.includes('discount')) {
-    return 'Discount';
-  }
-  if (lower.includes('return')) {
-    return 'Return';
-  }
-  if (
-    batch.days_to_expiry <= 10 ||
-    lower.includes('fefo') ||
-    lower.includes('priorit')
-  ) {
+  const matched = EXPIRY_ACTION_RULES.find(([keyword]) => lower.includes(keyword));
+  if (matched) return matched[1];
+  if (batch.days_to_expiry <= 10 || /fefo|priorit/.test(lower)) {
     return 'Prioritise use';
   }
   return batch.units_likely_to_expire >= batch.quantity * 0.5 ? 'Return' : 'Discount';

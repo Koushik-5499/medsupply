@@ -97,6 +97,55 @@ interface InventoryMatrixTableProps {
   onSelectCell: (nextKey: string | null) => void;
 }
 
+function MatrixBodyRow({
+  med,
+  visibleFacilities,
+  enrichedMap,
+  filteredCellKeys,
+  selectedCellKey,
+  lastCellBtnRef,
+  onSelectCell,
+}: Readonly<{
+  med: MedicineOption;
+  visibleFacilities: Facility[];
+  enrichedMap: Map<string, EnrichedCell>;
+  filteredCellKeys: Set<string>;
+  selectedCellKey: string | null;
+  lastCellBtnRef: RefObject<HTMLElement | null>;
+  onSelectCell: (nextKey: string | null) => void;
+}>) {
+  return (
+    <tr>
+      <MatrixRowHeader med={med} />
+      {visibleFacilities.map((fac) => {
+        const key = `${fac.facility_id}::${med.id}`;
+        const cell = enrichedMap.get(key);
+        if (!cell || !filteredCellKeys.has(key)) {
+          const fallback = med.coldChain && !fac.cold_chain ? 'No cold-chain' : '—';
+          return (
+            <td key={key}>
+              <span className="matrix-cell-na">{fallback}</span>
+            </td>
+          );
+        }
+        return (
+          <td key={key}>
+            <MatrixCellButton
+              medName={med.name}
+              facName={fac.name}
+              cell={cell}
+              cellKey={key}
+              isSelected={selectedCellKey === key}
+              lastCellBtnRef={lastCellBtnRef}
+              onSelectCell={onSelectCell}
+            />
+          </td>
+        );
+      })}
+    </tr>
+  );
+}
+
 export function InventoryMatrixTable({
   scenario,
   visibleFacilities,
@@ -130,35 +179,16 @@ export function InventoryMatrixTable({
         </thead>
         <tbody>
           {visibleMedicines.map((med) => (
-            <tr key={med.id}>
-              <MatrixRowHeader med={med} />
-              {visibleFacilities.map((fac) => {
-                const key = `${fac.facility_id}::${med.id}`;
-                const cell = enrichedMap.get(key);
-                if (!cell || !filteredCellKeys.has(key)) {
-                  const fallback =
-                    med.coldChain && !fac.cold_chain ? 'No cold-chain' : '—';
-                  return (
-                    <td key={key}>
-                      <span className="matrix-cell-na">{fallback}</span>
-                    </td>
-                  );
-                }
-                return (
-                  <td key={key}>
-                    <MatrixCellButton
-                      medName={med.name}
-                      facName={fac.name}
-                      cell={cell}
-                      cellKey={key}
-                      isSelected={selectedCellKey === key}
-                      lastCellBtnRef={lastCellBtnRef}
-                      onSelectCell={onSelectCell}
-                    />
-                  </td>
-                );
-              })}
-            </tr>
+            <MatrixBodyRow
+              key={med.id}
+              med={med}
+              visibleFacilities={visibleFacilities}
+              enrichedMap={enrichedMap}
+              filteredCellKeys={filteredCellKeys}
+              selectedCellKey={selectedCellKey}
+              lastCellBtnRef={lastCellBtnRef}
+              onSelectCell={onSelectCell}
+            />
           ))}
         </tbody>
       </table>

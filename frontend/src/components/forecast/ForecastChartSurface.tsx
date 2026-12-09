@@ -48,6 +48,64 @@ interface ForecastChartSurfaceProps {
   chartSummary: string;
 }
 
+function formatChartLabel(label: unknown, payload: readonly { payload?: unknown }[]): string {
+  const first = payload.at(0)?.payload as ProjectionPoint | undefined;
+  const labelText =
+    typeof label === 'string' || typeof label === 'number' ? String(label) : '';
+  return first?.date ? `${labelText} (${first.date})` : labelText;
+}
+
+function ForecastAxesAndGrid() {
+  return (
+    <>
+      <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" />
+      <XAxis
+        dataKey="dayLabel"
+        stroke="var(--text-muted)"
+        tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
+      />
+      <YAxis
+        stroke="var(--text-muted)"
+        tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
+        allowDecimals={false}
+      />
+      <Tooltip
+        contentStyle={CHART_TOOLTIP_STYLE}
+        formatter={(value) => [`${String(value ?? 0)} units`, 'Projected Stock']}
+        labelFormatter={(label, payload) => formatChartLabel(label, payload)}
+      />
+      <ReferenceLine y={0} stroke="var(--border-strong)" />
+    </>
+  );
+}
+
+function renderStockoutMarkers(stockoutPoint: ProjectionPoint | null) {
+  if (!stockoutPoint) return null;
+  return (
+    <>
+      <ReferenceLine
+        x={stockoutPoint.dayLabel}
+        stroke="var(--risk-critical-solid)"
+        strokeDasharray="4 4"
+        label={{
+          value: `Stockout (${stockoutPoint.dayLabel})`,
+          position: 'top',
+          fill: 'var(--risk-critical-text)',
+          fontSize: 12,
+        }}
+      />
+      <ReferenceDot
+        x={stockoutPoint.dayLabel}
+        y={stockoutPoint.projectedStock}
+        r={7}
+        fill="var(--risk-critical-solid)"
+        stroke="#ffffff"
+        strokeWidth={2}
+      />
+    </>
+  );
+}
+
 export function ForecastChartSurface({
   projection,
   stockoutPoint,
@@ -61,39 +119,7 @@ export function ForecastChartSurface({
         initialDimension={{ width: 640, height: 290 }}
       >
         <LineChart data={projection} margin={{ top: 18, right: 20, left: 4, bottom: 8 }}>
-          <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" />
-          <XAxis
-            dataKey="dayLabel"
-            stroke="var(--text-muted)"
-            tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
-          />
-          <YAxis
-            stroke="var(--text-muted)"
-            tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
-            allowDecimals={false}
-          />
-          <Tooltip
-            contentStyle={CHART_TOOLTIP_STYLE}
-            formatter={(value) => [`${String(value ?? 0)} units`, 'Projected Stock']}
-            labelFormatter={(label, payload) => {
-              const dateStr = (payload?.[0]?.payload as ProjectionPoint | undefined)?.date;
-              return dateStr ? `${String(label)} (${dateStr})` : String(label);
-            }}
-          />
-          <ReferenceLine y={0} stroke="var(--border-strong)" />
-          {stockoutPoint ? (
-            <ReferenceLine
-              x={stockoutPoint.dayLabel}
-              stroke="var(--risk-critical-solid)"
-              strokeDasharray="4 4"
-              label={{
-                value: `Stockout (${stockoutPoint.dayLabel})`,
-                position: 'top',
-                fill: 'var(--risk-critical-text)',
-                fontSize: 12,
-              }}
-            />
-          ) : null}
+          <ForecastAxesAndGrid />
           <Line
             type="monotone"
             dataKey="projectedStock"
@@ -104,16 +130,7 @@ export function ForecastChartSurface({
             activeDot={{ r: 6 }}
             isAnimationActive={false}
           />
-          {stockoutPoint ? (
-            <ReferenceDot
-              x={stockoutPoint.dayLabel}
-              y={stockoutPoint.projectedStock}
-              r={7}
-              fill="var(--risk-critical-solid)"
-              stroke="#ffffff"
-              strokeWidth={2}
-            />
-          ) : null}
+          {renderStockoutMarkers(stockoutPoint)}
         </LineChart>
       </ResponsiveContainer>
       <figcaption className="sr-only">{chartSummary}</figcaption>

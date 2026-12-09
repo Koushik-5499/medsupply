@@ -43,36 +43,57 @@ function buildDashboardStatus(
   return `Dashboard updated for ${scenario} scenario: ${metrics.uniqueMedicines} medicines tracked, ${metrics.atRisk7d} critical stockouts within 7 days, ${metrics.expiringBatches} expiring batches, ${metrics.suggestedTransfers} suggested transfers.`;
 }
 
-export function useDashboardData() {
-  const { scenario } = useAppState();
+import type { ScenarioId } from '../types';
+
+async function fetchDashboardBundle(
+  scenario: ScenarioId,
+  signal: AbortSignal
+): Promise<DashboardBundle> {
+  const [facilities, inventory, forecast, expiry, redistribution, procurement] =
+    await Promise.all([
+      apiClient.getFacilities(scenario, { signal }),
+      apiClient.getInventory({ scenario }, { signal }),
+      apiClient.getForecast({ scenario }, { signal }),
+      apiClient.getExpiry({ scenario, horizon_days: 30 }, { signal }),
+      apiClient.getRedistribution({ scenario }, { signal }),
+      apiClient.getProcurement({ scenario }, { signal }),
+    ]);
+  return { facilities, inventory, forecast, expiry, redistribution, procurement };
+}
+
+function pickChartPairIds(
+  scenario: ScenarioId,
+  data: DashboardBundle | null,
+  chartSelection: { scenario: string; facilityId: string; medicineId: string } | null
+) {
+  if (chartSelection?.scenario === scenario) {
+    return {
+      selectedFacilityId: chartSelection.facilityId,
+      selectedMedicineId: chartSelection.medicineId,
+    };
+  }
+  const firstForecast = data?.forecast.forecasts.at(0);
+  return {
+    selectedFacilityId: firstForecast ? firstForecast.facility_id : '',
+    selectedMedicineId: firstForecast ? firstForecast.medicine_id : '',
+  };
+}
+
+function useDashboardChartSelection(
+  scenario: ScenarioId,
+  data: DashboardBundle | null
+) {
   const [chartSelection, setChartSelection] = useState<{
     scenario: string;
     facilityId: string;
     medicineId: string;
   } | null>(null);
 
-  const query = useApiQuery<DashboardBundle>(async (signal) => {
-    const [facilities, inventory, forecast, expiry, redistribution, procurement] =
-      await Promise.all([
-        apiClient.getFacilities(scenario, { signal }),
-        apiClient.getInventory({ scenario }, { signal }),
-        apiClient.getForecast({ scenario }, { signal }),
-        apiClient.getExpiry({ scenario, horizon_days: 30 }, { signal }),
-        apiClient.getRedistribution({ scenario }, { signal }),
-        apiClient.getProcurement({ scenario }, { signal }),
-      ]);
-    return { facilities, inventory, forecast, expiry, redistribution, procurement };
-  }, [scenario]);
-
-  const { data, isLoading, error } = query;
-  const selectedFacilityId =
-    chartSelection?.scenario === scenario
-      ? chartSelection.facilityId
-      : (data?.forecast.forecasts[0]?.facility_id ?? '');
-  const selectedMedicineId =
-    chartSelection?.scenario === scenario
-      ? chartSelection.medicineId
-      : (data?.forecast.forecasts[0]?.medicine_id ?? '');
+  const { selectedFacilityId, selectedMedicineId } = pickChartPairIds(
+    scenario,
+    data,
+    chartSelection
+  );
 
   const handleSelectFacility = (facilityId: string) => {
     if (!data) return;
@@ -83,7 +104,7 @@ export function useDashboardData() {
     setChartSelection({
       scenario,
       facilityId,
-      medicineId: match?.medicine_id ?? selectedMedicineId,
+      medicineId: match ? match.medicine_id : selectedMedicineId,
     });
   };
 
@@ -91,6 +112,23 @@ export function useDashboardData() {
     setChartSelection({ scenario, facilityId: selectedFacilityId, medicineId });
   };
 
+  return {
+    selectedFacilityId,
+    selectedMedicineId,
+    handleSelectFacility,
+    handleSelectMedicine,
+  };
+}
+
+export function useDashboardData() {
+  const { scenario } = useAppState();
+  const query = useApiQuery<DashboardBundle>(
+    (signal) => fetchDashboardBundle(scenario, signal),
+    [scenario]
+  );
+
+  const { data, isLoading, error } = query;
+  const selection = useDashboardChartSelection(scenario, data);
   const metrics = useMemo(
     () => (data ? computeDashboardMetrics(data) : null),
     [data]
@@ -107,10 +145,7 @@ export function useDashboardData() {
   return {
     ...query,
     scenario,
-    selectedFacilityId,
-    selectedMedicineId,
-    handleSelectFacility,
-    handleSelectMedicine,
+    ...selection,
     metrics,
     recommendations,
     liveStatusMessage,

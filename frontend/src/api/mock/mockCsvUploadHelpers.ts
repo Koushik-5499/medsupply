@@ -4,7 +4,6 @@ import type {
   InventoryItem,
   ScenarioDataset,
   ScenarioId,
-  UploadInventoryResponse,
 } from '../../types';
 import {
   BASE_FIXTURES,
@@ -50,41 +49,73 @@ export function buildCsvMetadataIndexes(): CsvMetadataIndexes {
   };
 }
 
-export function buildUploadedForecasts(
+function computeDaysToStockout(
+  totalQuantity: number,
+  avgDaily: number
+): number | null {
+  if (totalQuantity <= 0) return 0;
+  if (avgDaily <= 0) return null;
+  return Number((totalQuantity / avgDaily).toFixed(1));
+}
+
+function resolveForecastMetaDefaults(prev: ForecastItem | undefined) {
+  if (prev) {
+    return {
+      avgDaily: prev.avg_daily_consumption,
+      recent14d: prev.recent_14d_avg,
+      trend: prev.consumption_trend,
+      confidence: prev.confidence,
+      historyDays: prev.history_days_used,
+    };
+  }
+  return {
+    avgDaily: 1.5,
+    recent14d: 1.5,
+    trend: 'stable' as const,
+    confidence: 0.85,
+    historyDays: 60,
+  };
+}
+
+function toUploadedForecastItem(
+  item: InventoryItem,
+  forecastMeta: Map<string, ForecastItem>,
+  asOfDate: string
+): ForecastItem {
+  const meta = resolveForecastMetaDefaults(
+    forecastMeta.get(`${item.facility_id}::${item.medicine_id}`)
+  );
+  const daysToStockout = computeDaysToStockout(item.total_quantity, meta.avgDaily);
+  const stockoutDate =
+    daysToStockout !== null ? addDays(asOfDate, Math.floor(daysToStockout)) : null;
+
+  return {
+    facility_id: item.facility_id,
+    facility_name: item.facility_name,
+    medicine_id: item.medicine_id,
+    medicine_name: item.medicine_name,
+    current_stock: item.total_quantity,
+    avg_daily_consumption: meta.avgDaily,
+    recent_14d_avg: meta.recent14d,
+    consumption_trend: meta.trend,
+    days_to_stockout: daysToStockout,
+    predicted_stockout_date: stockoutDate,
+    risk_level: riskFromDays(daysToStockout),
+    confidence: meta.confidence,
+    history_days_used: meta.historyDays,
+    projected_consumption_30d: Math.ceil(meta.avgDaily * 30),
+  };
+}
+
+function buildUploadedForecasts(
   items: InventoryItem[],
   forecastMeta: Map<string, ForecastItem>,
   asOfDate: string
 ): ForecastItem[] {
-  return items.map((item) => {
-    const prev = forecastMeta.get(`${item.facility_id}::${item.medicine_id}`);
-    const avgDaily = prev?.avg_daily_consumption ?? 1.5;
-    let daysToStockout: number | null = null;
-    if (item.total_quantity <= 0) {
-      daysToStockout = 0;
-    } else if (avgDaily > 0) {
-      daysToStockout = Number((item.total_quantity / avgDaily).toFixed(1));
-    }
-    return {
-      facility_id: item.facility_id,
-      facility_name: item.facility_name,
-      medicine_id: item.medicine_id,
-      medicine_name: item.medicine_name,
-      current_stock: item.total_quantity,
-      avg_daily_consumption: avgDaily,
-      recent_14d_avg: prev?.recent_14d_avg ?? avgDaily,
-      consumption_trend: prev?.consumption_trend ?? 'stable',
-      days_to_stockout: daysToStockout,
-      predicted_stockout_date:
-        daysToStockout !== null ? addDays(asOfDate, Math.floor(daysToStockout)) : null,
-      risk_level: riskFromDays(daysToStockout),
-      confidence: prev?.confidence ?? 0.85,
-      history_days_used: prev?.history_days_used ?? 60,
-      projected_consumption_30d: Math.ceil(avgDaily * 30),
-    };
-  });
+  return items.map((item) => toUploadedForecastItem(item, forecastMeta, asOfDate));
 }
 
-export function buildUploadedFacilities(
+function buildUploadedFacilities(
   items: InventoryItem[],
   forecasts: ForecastItem[],
   facIndex: Map<string, Facility>
@@ -118,21 +149,40 @@ export function buildUploadedFacilities(
   });
 }
 
+function resolveMedMetadata(
+  medMeta: InventoryItem | undefined,
+  medicineId: string
+): Pick<
+  InventoryItem,
+  'medicine_name' | 'generic_name' | 'category' | 'unit' | 'cold_chain_required'
+> {
+  if (medMeta) {
+    return medMeta;
+  }
+  return {
+    medicine_name: medicineId,
+    generic_name: medicineId,
+    category: 'Essential Medicine',
+    unit: 'units',
+    cold_chain_required: false,
+  };
+}
+
 export function createGroupedInventoryItem(
   row: Record<string, string>,
   indexes: CsvMetadataIndexes
 ): InventoryItem {
   const facility = indexes.facIndex.get(row.facility_id);
-  const medMeta = indexes.itemMeta.get(row.medicine_id);
+  const meta = resolveMedMetadata(indexes.itemMeta.get(row.medicine_id), row.medicine_id);
   return {
     facility_id: row.facility_id,
     facility_name: facility?.name ?? row.facility_id,
     medicine_id: row.medicine_id,
-    medicine_name: medMeta?.medicine_name ?? row.medicine_id,
-    generic_name: medMeta?.generic_name ?? row.medicine_id,
-    category: medMeta?.category ?? 'Essential Medicine',
-    unit: medMeta?.unit ?? 'units',
-    cold_chain_required: medMeta?.cold_chain_required ?? false,
+    medicine_name: meta.medicine_name,
+    generic_name: meta.generic_name,
+    category: meta.category,
+    unit: meta.unit,
+    cold_chain_required: meta.cold_chain_required,
     total_quantity: 0,
     earliest_expiry_date: null,
     batches: [],
@@ -195,29 +245,5 @@ export function applyUploadedDataset(
     forecasts,
   };
   return { facilities, items: uploadedItems };
-}
-
-export function buildUploadResponseSummary(args: {
-  scenarioName: ScenarioId;
-  filename: string;
-  rowsProcessed: number;
-  accepted: number;
-  facilitiesCount: number;
-  items: InventoryItem[];
-  totalUnits: number;
-  warnings: string[];
-}): UploadInventoryResponse {
-  return {
-    scenario: args.scenarioName,
-    filename: args.filename,
-    rows_processed: args.rowsProcessed,
-    rows_accepted: args.accepted,
-    rows_rejected: 0,
-    facilities_count: args.facilitiesCount,
-    medicines_count: new Set(args.items.map((x) => x.medicine_id)).size,
-    total_units: args.totalUnits,
-    warnings: args.warnings,
-    uploaded_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-  };
 }
 

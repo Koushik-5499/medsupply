@@ -40,7 +40,9 @@ function FilterSelect({
         id={id}
         className="field-control"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
       >
         <option value="all">{defaultLabel}</option>
         {options.map((opt) => (
@@ -60,64 +62,86 @@ const RISK_FILTER_OPTIONS = [
   { value: 'low', label: 'Low' },
 ];
 
-export function InventoryFiltersBar({
+function InventorySearchInput({
+  value,
+  onChange,
+}: Readonly<{ value: string; onChange: (v: string) => void }>) {
+  return (
+    <div className="field-group inventory-search">
+      <label htmlFor="inv-search-input" className="field-label">
+        Search
+      </label>
+      <input
+        id="inv-search-input"
+        type="search"
+        className="field-control"
+        placeholder="Search medicine, facility, or batch ID..."
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      />
+    </div>
+  );
+}
+
+function InventoryFilterFields({
   facilities,
   medicineOptions,
   facilityFilter,
   medicineFilter,
   riskFilter,
   searchQuery,
-  hasActiveFilters,
   onFacilityChange,
   onMedicineChange,
   onRiskChange,
   onSearchChange,
-  onClearFilters,
-}: Readonly<InventoryFiltersBarProps>) {
+}: Readonly<
+  Omit<InventoryFiltersBarProps, 'hasActiveFilters' | 'onClearFilters'>
+>) {
+  return (
+    <div className="inventory-filters">
+      <FilterSelect
+        id="inv-facility-filter"
+        label="Facility"
+        value={facilityFilter}
+        defaultLabel="All facilities"
+        options={facilities.map((f) => ({ value: f.facility_id, label: f.name }))}
+        onChange={onFacilityChange}
+      />
+      <FilterSelect
+        id="inv-medicine-filter"
+        label="Medicine"
+        value={medicineFilter}
+        defaultLabel="All medicines"
+        options={medicineOptions.map((m) => ({ value: m.id, label: m.name }))}
+        onChange={onMedicineChange}
+      />
+      <FilterSelect
+        id="inv-risk-filter"
+        label="Risk level"
+        value={riskFilter}
+        defaultLabel="All risk levels"
+        options={RISK_FILTER_OPTIONS}
+        onChange={(val) => {
+          onRiskChange(val as 'all' | RiskLevel);
+        }}
+      />
+      <InventorySearchInput value={searchQuery} onChange={onSearchChange} />
+    </div>
+  );
+}
+
+export function InventoryFiltersBar(props: Readonly<InventoryFiltersBarProps>) {
   return (
     <section className="inventory-toolbar" aria-label="Inventory filters">
-      <div className="inventory-filters">
-        <FilterSelect
-          id="inv-facility-filter"
-          label="Facility"
-          value={facilityFilter}
-          defaultLabel="All facilities"
-          options={facilities.map((f) => ({ value: f.facility_id, label: f.name }))}
-          onChange={onFacilityChange}
-        />
-        <FilterSelect
-          id="inv-medicine-filter"
-          label="Medicine"
-          value={medicineFilter}
-          defaultLabel="All medicines"
-          options={medicineOptions.map((m) => ({ value: m.id, label: m.name }))}
-          onChange={onMedicineChange}
-        />
-        <FilterSelect
-          id="inv-risk-filter"
-          label="Risk level"
-          value={riskFilter}
-          defaultLabel="All risk levels"
-          options={RISK_FILTER_OPTIONS}
-          onChange={(val) => onRiskChange(val as 'all' | RiskLevel)}
-        />
-        <div className="field-group inventory-search">
-          <label htmlFor="inv-search-input" className="field-label">
-            Search
-          </label>
-          <input
-            id="inv-search-input"
-            type="search"
-            className="field-control"
-            placeholder="Search medicine, facility, or batch ID..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {hasActiveFilters ? (
-        <button type="button" className="btn btn-secondary" onClick={onClearFilters}>
+      <InventoryFilterFields {...props} />
+      {props.hasActiveFilters ? (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={props.onClearFilters}
+        >
           Clear filters
         </button>
       ) : null}

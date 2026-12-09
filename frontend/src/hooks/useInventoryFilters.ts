@@ -35,23 +35,80 @@ interface UseInventoryFiltersParams {
   enrichedMap: Map<string, EnrichedCell>;
 }
 
-export function useInventoryFilters({
-  scenario,
-  data,
-  allCells,
-  medicineOptions,
-  enrichedMap,
-}: Readonly<UseInventoryFiltersParams>) {
-  const [filterState, setFilterState] = useState<InventoryFilterState>(() =>
-    defaultFilters(scenario)
+function computeFilteredInventory(
+  params: Readonly<UseInventoryFiltersParams>,
+  active: InventoryFilterState
+) {
+  const { facilityFilter, medicineFilter, riskFilter, searchQuery } = active;
+  const q = searchQuery.trim().toLowerCase();
+  const filteredCells = params.allCells.filter(
+    (cell) =>
+      (facilityFilter === 'all' || cell.item.facility_id === facilityFilter) &&
+      (medicineFilter === 'all' || cell.item.medicine_id === medicineFilter) &&
+      (riskFilter === 'all' || cell.riskLevel === riskFilter) &&
+      matchesCellSearch(cell, q)
   );
+  const filteredCellKeys = new Set(
+    filteredCells.map((c) => `${c.item.facility_id}::${c.item.medicine_id}`)
+  );
+  const visibleFacilities = (params.data?.facilities.facilities ?? []).filter(
+    (fac) =>
+      (facilityFilter === 'all' || fac.facility_id === facilityFilter) &&
+      params.medicineOptions.some((med) =>
+        filteredCellKeys.has(`${fac.facility_id}::${med.id}`)
+      )
+  );
+  const visibleMedicines = params.medicineOptions.filter(
+    (med) =>
+      (medicineFilter === 'all' || med.id === medicineFilter) &&
+      visibleFacilities.some((fac) =>
+        filteredCellKeys.has(`${fac.facility_id}::${med.id}`)
+      )
+  );
+  return { filteredCells, filteredCellKeys, visibleFacilities, visibleMedicines };
+}
+
+function useBatchDrawerFocus(
+  selectedCell: EnrichedCell | null,
+  onClearSelected: () => void
+) {
   const batchDrawerRef = useRef<HTMLElement>(null);
   const lastCellBtnRef = useRef<HTMLElement | null>(null);
 
+  useEffect(() => {
+    if (!selectedCell) return;
+    batchDrawerRef.current?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClearSelected();
+      lastCellBtnRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [selectedCell, onClearSelected]);
+
+  return { batchDrawerRef, lastCellBtnRef };
+}
+
+function hasActiveInventoryFilters(active: InventoryFilterState): boolean {
+  return (
+    active.facilityFilter !== 'all' ||
+    active.medicineFilter !== 'all' ||
+    active.riskFilter !== 'all' ||
+    active.searchQuery.trim().length > 0
+  );
+}
+
+export function useInventoryFilters(params: Readonly<UseInventoryFiltersParams>) {
+  const { scenario, enrichedMap } = params;
+  const [filterState, setFilterState] = useState<InventoryFilterState>(() =>
+    defaultFilters(scenario)
+  );
   const active =
     filterState.scenario === scenario ? filterState : defaultFilters(scenario);
-  const { facilityFilter, medicineFilter, riskFilter, searchQuery, selectedCellKey } =
-    active;
 
   const updateFilters = (patch: Partial<Omit<InventoryFilterState, 'scenario'>>) => {
     setFilterState((prev) => ({
@@ -60,85 +117,39 @@ export function useInventoryFilters({
     }));
   };
 
-  const filteredCells = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allCells.filter(
-      (cell) =>
-        (facilityFilter === 'all' || cell.item.facility_id === facilityFilter) &&
-        (medicineFilter === 'all' || cell.item.medicine_id === medicineFilter) &&
-        (riskFilter === 'all' || cell.riskLevel === riskFilter) &&
-        matchesCellSearch(cell, q)
-    );
-  }, [allCells, facilityFilter, medicineFilter, riskFilter, searchQuery]);
-
-  const filteredCellKeys = useMemo(
-    () =>
-      new Set(filteredCells.map((c) => `${c.item.facility_id}::${c.item.medicine_id}`)),
-    [filteredCells]
+  const view = useMemo(
+    () => computeFilteredInventory(params, active),
+    [params, active]
   );
-
-  const visibleFacilities = useMemo(() => {
-    if (!data) return [];
-    return data.facilities.facilities.filter(
-      (fac) =>
-        (facilityFilter === 'all' || fac.facility_id === facilityFilter) &&
-        medicineOptions.some((med) =>
-          filteredCellKeys.has(`${fac.facility_id}::${med.id}`)
-        )
-    );
-  }, [data, facilityFilter, medicineOptions, filteredCellKeys]);
-
-  const visibleMedicines = useMemo(
-    () =>
-      medicineOptions.filter(
-        (med) =>
-          (medicineFilter === 'all' || med.id === medicineFilter) &&
-          visibleFacilities.some((fac) =>
-            filteredCellKeys.has(`${fac.facility_id}::${med.id}`)
-          )
-      ),
-    [medicineOptions, medicineFilter, visibleFacilities, filteredCellKeys]
-  );
-
   const selectedCell = useMemo(
-    () => (selectedCellKey ? (enrichedMap.get(selectedCellKey) ?? null) : null),
-    [selectedCellKey, enrichedMap]
+    () =>
+      active.selectedCellKey ? (enrichedMap.get(active.selectedCellKey) ?? null) : null,
+    [active.selectedCellKey, enrichedMap]
   );
-
-  useEffect(() => {
-    if (!selectedCell) return;
-    batchDrawerRef.current?.focus({ preventScroll: true });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
+  const clearSelected = useMemo(
+    () => () => {
       setFilterState((prev) => ({ ...prev, selectedCellKey: null }));
-      lastCellBtnRef.current?.focus({ preventScroll: true });
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selectedCell]);
-
-  const clearFilters = () =>
-    updateFilters({
-      facilityFilter: 'all',
-      medicineFilter: 'all',
-      riskFilter: 'all',
-      searchQuery: '',
-    });
+    },
+    []
+  );
+  const { batchDrawerRef, lastCellBtnRef } = useBatchDrawerFocus(
+    selectedCell,
+    clearSelected
+  );
 
   return {
     activeFilters: active,
-    hasActiveFilters:
-      facilityFilter !== 'all' ||
-      medicineFilter !== 'all' ||
-      riskFilter !== 'all' ||
-      searchQuery.trim().length > 0,
+    hasActiveFilters: hasActiveInventoryFilters(active),
     updateFilters,
-    clearFilters,
-    filteredCells,
-    filteredCellKeys,
-    visibleFacilities,
-    visibleMedicines,
+    clearFilters: () => {
+      updateFilters({
+        facilityFilter: 'all',
+        medicineFilter: 'all',
+        riskFilter: 'all',
+        searchQuery: '',
+      });
+    },
+    ...view,
     selectedCell,
     batchDrawerRef,
     lastCellBtnRef,

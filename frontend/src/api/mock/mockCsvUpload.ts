@@ -8,12 +8,35 @@ import {
   appendUploadedBatch,
   applyUploadedDataset,
   buildCsvMetadataIndexes,
-  buildUploadResponseSummary,
   createGroupedInventoryItem,
   splitCsvLines,
   type CsvMetadataIndexes,
 } from './mockCsvUploadHelpers';
 import { BASE_FIXTURES, MockApiError, cloneDataset } from './mockHelpers';
+
+function buildUploadResponseSummary(args: {
+  scenarioName: ScenarioId;
+  filename: string;
+  rowsProcessed: number;
+  accepted: number;
+  facilitiesCount: number;
+  items: InventoryItem[];
+  totalUnits: number;
+  warnings: string[];
+}): UploadInventoryResponse {
+  return {
+    scenario: args.scenarioName,
+    filename: args.filename,
+    rows_processed: args.rowsProcessed,
+    rows_accepted: args.accepted,
+    rows_rejected: 0,
+    facilities_count: args.facilitiesCount,
+    medicines_count: new Set(args.items.map((x) => x.medicine_id)).size,
+    total_units: args.totalUnits,
+    warnings: args.warnings,
+    uploaded_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  };
+}
 
 const REQUIRED_CSV_COLUMNS = [
   'facility_id',

@@ -27,7 +27,7 @@ export interface TransportConfig {
 
 export function resolveUseMock(): boolean {
   const flag = import.meta.env.VITE_USE_MOCK;
-  return String(flag ?? 'false').toLowerCase() === 'true';
+  return (flag ?? 'false').toLowerCase() === 'true';
 }
 
 export function trimTrailingSlashes(value: string): string {
@@ -43,7 +43,7 @@ export function resolveBaseUrl(): string {
   if (raw === undefined) {
     return 'http://localhost:8000';
   }
-  const normalized = String(raw).trim();
+  const normalized = raw.trim();
   if (normalized === '' || normalized === '/' || normalized === 'same-origin') {
     return '';
   }
@@ -51,13 +51,12 @@ export function resolveBaseUrl(): string {
 }
 
 export function resolveApiKey(): string {
-  return String(import.meta.env.VITE_API_KEY ?? '').trim();
+  return (import.meta.env.VITE_API_KEY ?? '').trim();
 }
 
 export function resolveUserRole(): ClientUserRole {
-  const raw = String(import.meta.env.VITE_USER_ROLE ?? 'pharmacist')
+  const raw = (import.meta.env.VITE_USER_ROLE ?? 'pharmacist')
     .trim()
     .toLowerCase();
   return raw === 'viewer' ? 'viewer' : 'pharmacist';
 }
-

@@ -14,15 +14,25 @@ export interface DataTableColumn<T> {
   isRowHeader?: boolean;
 }
 
+function compareMissingValues(
+  a: SortScalar,
+  b: SortScalar
+): number | null {
+  const aMissing = a === null || a === undefined;
+  const bMissing = b === null || b === undefined;
+  if (!aMissing && !bMissing) return null;
+  if (aMissing && bMissing) return 0;
+  return aMissing ? 1 : -1;
+}
+
 export function compareTableValues(
   a: SortScalar,
   b: SortScalar,
   direction: SortDirection
 ): number {
-  const aMissing = a === null || a === undefined;
-  const bMissing = b === null || b === undefined;
-  if (aMissing || bMissing) {
-    return aMissing && bMissing ? 0 : aMissing ? 1 : -1;
+  const missingCmp = compareMissingValues(a, b);
+  if (missingCmp !== null) {
+    return missingCmp;
   }
   const cmp =
     typeof a === 'number' && typeof b === 'number'

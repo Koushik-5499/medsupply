@@ -1,4 +1,4 @@
-import { isAbortError, normalizeError } from './errors';
+import { isAbortError, normalizeError, type ApiClientError } from './errors';
 
 export interface RetryPolicyOptions {
   readonly retries: number;
@@ -26,31 +26,36 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function resolveRetryOrThrow(
+  rawError: unknown,
+  attempt: number,
+  policy: RetryPolicyOptions
+): ApiClientError {
+  if (isAbortError(rawError)) {
+    throw rawError;
+  }
+  const normalized = normalizeError(rawError);
+  const retryOnError = policy.retryOnError ?? true;
+  if (!retryOnError || !normalized.retryable || attempt >= policy.retries) {
+    throw normalized;
+  }
+  return normalized;
+}
+
 export async function runWithRetry<T>(
   operation: (signal?: AbortSignal) => Promise<T>,
   policy: RetryPolicyOptions
 ): Promise<T> {
-  const retryOnError = policy.retryOnError ?? true;
-  let attempt = 0;
-
-  while (true) {
+  for (let attempt = 0; attempt <= policy.retries; attempt += 1) {
     if (policy.signal?.aborted) {
       throw new DOMException('The operation was aborted.', 'AbortError');
     }
     try {
       return await operation(policy.signal);
     } catch (rawError) {
-      if (isAbortError(rawError)) {
-        throw rawError;
-      }
-      const normalized = normalizeError(rawError);
-      if (!retryOnError || !normalized.retryable || attempt >= policy.retries) {
-        throw normalized;
-      }
-      const delay = policy.retryDelayMs * 2 ** attempt;
-      attempt += 1;
-      await sleep(delay, policy.signal);
+      resolveRetryOrThrow(rawError, attempt, policy);
+      await sleep(policy.retryDelayMs * 2 ** attempt, policy.signal);
     }
   }
+  throw new DOMException('Retry attempts exhausted.', 'AbortError');
 }
-

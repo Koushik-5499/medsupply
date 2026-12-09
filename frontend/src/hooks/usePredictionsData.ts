@@ -6,6 +6,7 @@ import type {
   ForecastItem,
   ForecastResponse,
   RiskLevel,
+  ScenarioId,
 } from '../types';
 
 export interface PredictionsBundle {
@@ -13,7 +14,7 @@ export interface PredictionsBundle {
   expiry: ExpiryResponse;
 }
 
-export const URGENCY_RANK: Record<RiskLevel, number> = {
+const URGENCY_RANK: Record<RiskLevel, number> = {
   critical: 0,
   high: 1,
   medium: 2,
@@ -52,62 +53,75 @@ function buildPredictionsStatus(
   return '';
 }
 
+function resolveNextTabKey(
+  key: string,
+  activeTab: 'predictions' | 'expiry'
+): 'predictions' | 'expiry' | null {
+  if (key === 'ArrowRight' || key === 'ArrowLeft') {
+    return activeTab === 'predictions' ? 'expiry' : 'predictions';
+  }
+  if (key === 'Home') return 'predictions';
+  if (key === 'End') return 'expiry';
+  return null;
+}
+
+async function fetchPredictionsBundle(
+  scenario: ScenarioId,
+  signal: AbortSignal
+): Promise<PredictionsBundle> {
+  const [forecast, expiry] = await Promise.all([
+    apiClient.getForecast({ scenario, include_history: true }, { signal }),
+    apiClient.getExpiry({ scenario, horizon_days: 30 }, { signal }),
+  ]);
+  return { forecast, expiry };
+}
+
+function findForecastByKey(
+  sortedForecasts: ForecastItem[],
+  selectedKey: string | null
+): ForecastItem | null {
+  if (!selectedKey) return null;
+  return (
+    sortedForecasts.find((f) => `${f.facility_id}::${f.medicine_id}` === selectedKey) ??
+    null
+  );
+}
+
+function buildLivePredictionsStatus(
+  query: Pick<ReturnType<typeof useApiQuery<PredictionsBundle>>, 'isLoading' | 'error' | 'data'>,
+  selectedForecast: ForecastItem | null,
+  scenario: string
+): string {
+  return buildPredictionsStatus({
+    isLoading: query.isLoading,
+    error: query.error,
+    selectedForecast,
+    data: query.data,
+    scenario,
+  });
+}
+
 export function usePredictionsData() {
   const { scenario } = useAppState();
   const [activeTab, setActiveTab] = useState<'predictions' | 'expiry'>('predictions');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const predictionsTabRef = useRef<HTMLButtonElement>(null);
   const expiryTabRef = useRef<HTMLButtonElement>(null);
-
-  const query = useApiQuery<PredictionsBundle>(async (signal) => {
-    const [forecast, expiry] = await Promise.all([
-      apiClient.getForecast({ scenario, include_history: true }, { signal }),
-      apiClient.getExpiry({ scenario, horizon_days: 30 }, { signal }),
-    ]);
-    return { forecast, expiry };
-  }, [scenario]);
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    let nextTab: 'predictions' | 'expiry' | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      nextTab = activeTab === 'predictions' ? 'expiry' : 'predictions';
-    } else if (event.key === 'Home') {
-      nextTab = 'predictions';
-    } else if (event.key === 'End') {
-      nextTab = 'expiry';
-    }
-    if (!nextTab) return;
-    event.preventDefault();
-    setActiveTab(nextTab);
-    const targetRef = nextTab === 'predictions' ? predictionsTabRef : expiryTabRef;
-    targetRef.current?.focus();
-  };
-
+  const query = useApiQuery<PredictionsBundle>(
+    (signal) => fetchPredictionsBundle(scenario, signal),
+    [scenario]
+  );
   const sortedForecasts = useMemo(
     () => (query.data ? sortByUrgency(query.data.forecast.forecasts) : []),
     [query.data]
   );
-
   const selectedForecast = useMemo(
-    () =>
-      selectedKey
-        ? (sortedForecasts.find(
-            (f) => `${f.facility_id}::${f.medicine_id}` === selectedKey
-          ) ?? null)
-        : null,
+    () => findForecastByKey(sortedForecasts, selectedKey),
     [sortedForecasts, selectedKey]
   );
-
   const liveStatus = useMemo(
-    () =>
-      buildPredictionsStatus({
-        isLoading: query.isLoading,
-        error: query.error,
-        selectedForecast,
-        data: query.data,
-        scenario,
-      }),
-    [query.isLoading, query.error, selectedForecast, query.data, scenario]
+    () => buildLivePredictionsStatus(query, selectedForecast, scenario),
+    [query, selectedForecast, scenario]
   );
 
   return {
@@ -119,7 +133,13 @@ export function usePredictionsData() {
     setSelectedKey,
     predictionsTabRef,
     expiryTabRef,
-    handleTabKeyDown,
+    handleTabKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      const nextTab = resolveNextTabKey(event.key, activeTab);
+      if (!nextTab) return;
+      event.preventDefault();
+      setActiveTab(nextTab);
+      (nextTab === 'predictions' ? predictionsTabRef : expiryTabRef).current?.focus();
+    },
     sortedForecasts,
     selectedForecast,
     liveStatus,

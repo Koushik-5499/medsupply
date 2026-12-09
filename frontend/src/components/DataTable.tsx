@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
 import { EmptyState } from './EmptyState';
+import type { DataTableColumn, SortDirection } from './table/dataTableHelpers';
 import {
-  compareTableValues,
-  renderSortIcon,
-  resolveAriaSort,
-  type DataTableColumn,
-  type SortDirection,
-} from './table/dataTableHelpers';
+  DataTableContent,
+  resolveNextSort,
+  sortTableRows,
+} from './table/dataTableParts';
 
 export type { DataTableColumn, SortDirection } from './table/dataTableHelpers';
 
@@ -37,80 +36,6 @@ export function createBatchIdColumn<
   };
 }
 
-function TableHeaderCell<T>({
-  col,
-  sortState,
-  onSort,
-}: Readonly<{
-  col: DataTableColumn<T>;
-  sortState: { key: string; direction: SortDirection } | null;
-  onSort: (key: string) => void;
-}>) {
-  const isSorted = sortState?.key === col.key;
-  const direction = sortState?.direction ?? 'asc';
-  const ariaSort = resolveAriaSort(col.sortable, isSorted, direction);
-  const alignClass = col.align === 'right' ? 'data-table-align-right' : undefined;
-
-  return (
-    <th scope="col" aria-sort={ariaSort} className={alignClass}>
-      {col.sortable && col.sortValue ? (
-        <button
-          type="button"
-          className="data-table-sort-btn"
-          onClick={() => onSort(col.key)}
-        >
-          <span>{col.header}</span>
-          {renderSortIcon(isSorted, direction)}
-        </button>
-      ) : (
-        col.header
-      )}
-    </th>
-  );
-}
-
-function TableDataRow<T>({
-  row,
-  columns,
-  isSelected,
-  onRowClick,
-}: Readonly<{
-  row: T;
-  columns: DataTableColumn<T>[];
-  isSelected: boolean;
-  onRowClick?: (row: T) => void;
-}>) {
-  const rowClasses = [
-    onRowClick ? 'data-table-row--clickable' : '',
-    isSelected ? 'data-table-row--selected' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  return (
-    <tr
-      className={rowClasses || undefined}
-      onClick={onRowClick ? () => onRowClick(row) : undefined}
-    >
-      {columns.map((col) => {
-        const cellClass = col.align === 'right' ? 'data-table-align-right' : undefined;
-        if (col.isRowHeader) {
-          return (
-            <th key={col.key} scope="row" className={cellClass}>
-              {col.render(row)}
-            </th>
-          );
-        }
-        return (
-          <td key={col.key} className={cellClass}>
-            {col.render(row)}
-          </td>
-        );
-      })}
-    </tr>
-  );
-}
-
 export function DataTable<T>({
   caption,
   captionSubtitle,
@@ -126,22 +51,13 @@ export function DataTable<T>({
 }: Readonly<DataTableProps<T>>) {
   const [sortState, setSortState] = useState(initialSort ?? null);
 
-  const sortedRows = useMemo(() => {
-    if (!sortState) return rows;
-    const col = columns.find((c) => c.key === sortState.key);
-    const accessor = col?.sortable ? col.sortValue : undefined;
-    if (!accessor) return rows;
-    return [...rows].sort((a, b) =>
-      compareTableValues(accessor(a), accessor(b), sortState.direction)
-    );
-  }, [rows, columns, sortState]);
+  const sortedRows = useMemo(
+    () => sortTableRows(rows, columns, sortState),
+    [rows, columns, sortState]
+  );
 
   const handleSort = (key: string) => {
-    setSortState((prev) =>
-      prev?.key === key
-        ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
-        : { key, direction: 'asc' }
-    );
+    setSortState((prev) => resolveNextSort(prev, key));
   };
 
   if (rows.length === 0) {
@@ -149,41 +65,17 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="data-table-wrapper" role="region" aria-label={caption}>
-      <table className="data-table">
-        <caption className={hideCaption ? 'sr-only' : 'data-table-caption'}>
-          <span>{caption}</span>
-          {captionSubtitle && !hideCaption ? (
-            <span className="data-table-caption-sub">{captionSubtitle}</span>
-          ) : null}
-        </caption>
-        <thead>
-          <tr>
-            {columns.map((col) => (
-              <TableHeaderCell
-                key={col.key}
-                col={col}
-                sortState={sortState}
-                onSort={handleSort}
-              />
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {sortedRows.map((row) => {
-            const key = getRowKey(row);
-            return (
-              <TableDataRow
-                key={key}
-                row={row}
-                columns={columns}
-                isSelected={selectedRowKey === key}
-                onRowClick={onRowClick}
-              />
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <DataTableContent
+      caption={caption}
+      captionSubtitle={captionSubtitle}
+      hideCaption={hideCaption}
+      columns={columns}
+      sortedRows={sortedRows}
+      sortState={sortState}
+      onSort={handleSort}
+      getRowKey={getRowKey}
+      selectedRowKey={selectedRowKey}
+      onRowClick={onRowClick}
+    />
   );
 }

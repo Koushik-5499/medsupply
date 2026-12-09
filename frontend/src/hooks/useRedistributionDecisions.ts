@@ -46,33 +46,31 @@ export function resolveDecisionDialogCopy(
   };
 }
 
-export function useRedistributionDecisions() {
-  const { scenario, userRole } = useAppState();
-  const [statusFilter, setStatusFilter] = useState<'all' | ProposalStatus>('all');
-  const [refreshNonce, setRefreshNonce] = useState(0);
+async function fetchRedistributionBundle(
+  scenario: Parameters<typeof fetchScenarioCoreBundle>[0],
+  signal: AbortSignal
+): Promise<RedistributionBundle> {
+  const redistribution = await apiClient.getRedistribution({ scenario }, { signal });
+  const needsFallback = redistribution.proposals.some(
+    (p) => !p.constraint_checks || p.constraint_checks.length === 0
+  );
+  if (!needsFallback) {
+    return { redistribution, facilities: null, inventory: null, forecast: null };
+  }
+  const bundle = await fetchScenarioCoreBundle(scenario, signal);
+  return { redistribution, ...bundle };
+}
+
+function useTransferDecisionExecutor(
+  scenario: Parameters<typeof fetchScenarioCoreBundle>[0],
+  userRole: ReturnType<typeof useAppState>['userRole'],
+  onSuccess: () => void
+) {
   const [pendingAction, setPendingAction] =
     useState<PendingRedistributionAction | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [decisionMessage, setDecisionMessage] = useState('');
-
-  const query = useApiQuery<RedistributionBundle>(async (signal) => {
-    const redistribution = await apiClient.getRedistribution({ scenario }, { signal });
-    const needsFallback = redistribution.proposals.some(
-      (p) => !p.constraint_checks || p.constraint_checks.length === 0
-    );
-    if (!needsFallback) {
-      return { redistribution, facilities: null, inventory: null, forecast: null };
-    }
-    const bundle = await fetchScenarioCoreBundle(scenario, signal);
-    return { redistribution, ...bundle };
-  }, [scenario, refreshNonce]);
-
-  const visibleProposals = useMemo(() => {
-    if (!query.data) return [];
-    if (statusFilter === 'all') return query.data.redistribution.proposals;
-    return query.data.redistribution.proposals.filter((p) => p.status === statusFilter);
-  }, [query.data, statusFilter]);
 
   const handleConfirmDecision = async () => {
     if (!pendingAction) return;
@@ -94,7 +92,7 @@ export function useRedistributionDecisions() {
         `Transfer proposal ${res.id} (${proposal.quantity} units of ${proposal.medicine_name}, ${proposal.from_facility} to ${proposal.to_facility}) has been ${res.status}.`
       );
       setPendingAction(null);
-      setRefreshNonce((n) => n + 1);
+      onSuccess();
     } catch (err) {
       setDecisionError(
         err instanceof Error ? err.message : 'Failed to record transfer decision.'
@@ -106,10 +104,6 @@ export function useRedistributionDecisions() {
   };
 
   return {
-    ...query,
-    statusFilter,
-    setStatusFilter,
-    visibleProposals,
     pendingAction,
     setPendingAction,
     isSubmitting,
@@ -117,6 +111,35 @@ export function useRedistributionDecisions() {
     setDecisionError,
     decisionMessage,
     handleConfirmDecision,
+  };
+}
+
+export function useRedistributionDecisions() {
+  const { scenario, userRole } = useAppState();
+  const [statusFilter, setStatusFilter] = useState<'all' | ProposalStatus>('all');
+  const [refreshNonce, setRefreshNonce] = useState(0);
+
+  const query = useApiQuery<RedistributionBundle>(
+    (signal) => fetchRedistributionBundle(scenario, signal),
+    [scenario, refreshNonce]
+  );
+
+  const visibleProposals = useMemo(() => {
+    if (!query.data) return [];
+    if (statusFilter === 'all') return query.data.redistribution.proposals;
+    return query.data.redistribution.proposals.filter((p) => p.status === statusFilter);
+  }, [query.data, statusFilter]);
+
+  const executor = useTransferDecisionExecutor(scenario, userRole, () => {
+    setRefreshNonce((n) => n + 1);
+  });
+
+  return {
+    ...query,
+    statusFilter,
+    setStatusFilter,
+    visibleProposals,
+    ...executor,
   };
 }
 

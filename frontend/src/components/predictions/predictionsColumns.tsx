@@ -8,73 +8,77 @@ const URGENCY_RANK: Record<RiskLevel, number> = {
   low: 3,
 };
 
+const BASE_PREDICTIONS_COLUMNS: DataTableColumn<ForecastItem>[] = [
+  {
+    key: 'facility',
+    header: 'Facility',
+    isRowHeader: true,
+    sortable: true,
+    sortValue: (f) => f.facility_name,
+    render: (f) => f.facility_name,
+  },
+  {
+    key: 'medicine',
+    header: 'Medicine',
+    sortable: true,
+    sortValue: (f) => f.medicine_name,
+    render: (f) => f.medicine_name,
+  },
+  {
+    key: 'current_stock',
+    header: 'Current Stock',
+    align: 'right',
+    sortable: true,
+    sortValue: (f) => f.current_stock,
+    render: (f) => `${f.current_stock} units`,
+  },
+  {
+    key: 'avg_daily_consumption',
+    header: 'Avg Daily Use',
+    align: 'right',
+    sortable: true,
+    sortValue: (f) => f.avg_daily_consumption,
+    render: (f) => `${f.avg_daily_consumption}/day`,
+  },
+  {
+    key: 'days_to_stockout',
+    header: 'Days to Stockout',
+    align: 'right',
+    sortable: true,
+    sortValue: (f) => f.days_to_stockout,
+    render: (f) =>
+      f.days_to_stockout !== null ? `${f.days_to_stockout}d` : 'Unlimited',
+  },
+  {
+    key: 'predicted_stockout_date',
+    header: 'Predicted Date',
+    sortable: true,
+    sortValue: (f) => f.predicted_stockout_date,
+    render: (f) => f.predicted_stockout_date ?? 'N/A',
+  },
+  {
+    key: 'risk',
+    header: 'Risk',
+    sortable: true,
+    sortValue: (f) => URGENCY_RANK[f.risk_level],
+    render: (f) => <RiskBadge level={f.risk_level} />,
+  },
+  {
+    key: 'confidence',
+    header: 'Confidence',
+    align: 'right',
+    sortable: true,
+    sortValue: (f) => f.confidence,
+    render: (f) => `${Math.round(f.confidence * 100)}%`,
+  },
+];
+
 export function createPredictionsColumns(
   selectedKey: string | null,
   onToggleKey: (key: string | null) => void
 ): DataTableColumn<ForecastItem>[] {
   return [
-    {
-      key: 'facility',
-      header: 'Facility',
-      isRowHeader: true,
-      sortable: true,
-      sortValue: (f) => f.facility_name,
-      render: (f) => f.facility_name,
-    },
-    {
-      key: 'medicine',
-      header: 'Medicine',
-      sortable: true,
-      sortValue: (f) => f.medicine_name,
-      render: (f) => f.medicine_name,
-    },
-    {
-      key: 'current_stock',
-      header: 'Current Stock',
-      align: 'right',
-      sortable: true,
-      sortValue: (f) => f.current_stock,
-      render: (f) => `${f.current_stock} units`,
-    },
-    {
-      key: 'avg_daily_consumption',
-      header: 'Avg Daily Use',
-      align: 'right',
-      sortable: true,
-      sortValue: (f) => f.avg_daily_consumption,
-      render: (f) => `${f.avg_daily_consumption}/day`,
-    },
-    {
-      key: 'days_to_stockout',
-      header: 'Days to Stockout',
-      align: 'right',
-      sortable: true,
-      sortValue: (f) => f.days_to_stockout,
-      render: (f) =>
-        f.days_to_stockout !== null ? `${f.days_to_stockout}d` : 'Unlimited',
-    },
-    {
-      key: 'predicted_stockout_date',
-      header: 'Predicted Date',
-      sortable: true,
-      sortValue: (f) => f.predicted_stockout_date,
-      render: (f) => f.predicted_stockout_date ?? 'N/A',
-    },
-    {
-      key: 'risk',
-      header: 'Risk',
-      sortable: true,
-      sortValue: (f) => URGENCY_RANK[f.risk_level],
-      render: (f) => <RiskBadge level={f.risk_level} />,
-    },
-    {
-      key: 'confidence',
-      header: 'Confidence',
-      align: 'right',
-      sortable: true,
-      sortValue: (f) => f.confidence,
-      render: (f) => `${Math.round(f.confidence * 100)}%`,
-    },
+    ...BASE_PREDICTIONS_COLUMNS,
     {
       key: 'inspect',
       header: 'Trend',
@@ -98,4 +102,3 @@ export function createPredictionsColumns(
     },
   ];
 }
-

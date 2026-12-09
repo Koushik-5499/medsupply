@@ -41,6 +41,16 @@ export {
   type RequestOptions,
 };
 
+function buildTransportConfig(config: ApiClientConfig): TransportConfig {
+  return {
+    baseUrl: trimTrailingSlashes(config.baseUrl ?? resolveBaseUrl()),
+    apiKey: (config.apiKey ?? resolveApiKey()).trim(),
+    retries: config.retries ?? 2,
+    retryDelayMs: config.retryDelayMs ?? 250,
+    timeoutMs: config.timeoutMs ?? 10_000,
+  };
+}
+
 export class MedSupplyApiClient {
   private readonly useMock: boolean;
   private readonly userRole: ClientUserRole;
@@ -51,13 +61,7 @@ export class MedSupplyApiClient {
     this.useMock = config.useMock ?? resolveUseMock();
     this.userRole = config.userRole ?? resolveUserRole();
     this.mockLatencyMs = config.mockLatencyMs ?? 0;
-    this.transport = {
-      baseUrl: trimTrailingSlashes(config.baseUrl ?? resolveBaseUrl()),
-      apiKey: (config.apiKey ?? resolveApiKey()).trim(),
-      retries: config.retries ?? 2,
-      retryDelayMs: config.retryDelayMs ?? 250,
-      timeoutMs: config.timeoutMs ?? 10_000,
-    };
+    this.transport = buildTransportConfig(config);
   }
 
   public getBaseUrl(): string {

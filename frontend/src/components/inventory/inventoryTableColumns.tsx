@@ -5,7 +5,7 @@ import { InventoryBatchDrawer } from './InventoryBatchDrawer';
 import { InventoryMatrixTable } from './InventoryMatrixTable';
 import type { EnrichedCell, MedicineOption } from './inventoryHelpers';
 
-export const INVENTORY_FLAT_COLUMNS: DataTableColumn<EnrichedCell>[] = [
+const INVENTORY_FLAT_COLUMNS: DataTableColumn<EnrichedCell>[] = [
   {
     key: 'medicine',
     header: 'Medicine',
@@ -91,22 +91,22 @@ export function InventoryUploadAlerts({
   );
 }
 
-export function InventoryContentBody({
-  hasData,
-  scenario,
-  visibleFacilities,
-  visibleMedicines,
-  enrichedMap,
+function InventoryFlatTable({
   filteredCells,
-  filteredCellKeys,
-  selectedCellKey,
-  selectedCell,
-  hasActiveFilters,
-  batchDrawerRef,
-  lastCellBtnRef,
-  onClearFilters,
-  onSelectCell,
-}: Readonly<{
+}: Readonly<{ filteredCells: EnrichedCell[] }>) {
+  return (
+    <DataTable
+      caption="Filtered Inventory Records"
+      captionSubtitle={`${filteredCells.length} facility-medicine records matching current filters`}
+      columns={INVENTORY_FLAT_COLUMNS}
+      rows={filteredCells}
+      getRowKey={(c) => `${c.item.facility_id}::${c.item.medicine_id}`}
+      initialSort={{ key: 'cover', direction: 'asc' }}
+    />
+  );
+}
+
+interface InventoryContentProps {
   hasData: boolean;
   scenario: string;
   visibleFacilities: Facility[];
@@ -121,22 +121,58 @@ export function InventoryContentBody({
   lastCellBtnRef: RefObject<HTMLElement | null>;
   onClearFilters: () => void;
   onSelectCell: (nextKey: string | null) => void;
-}>) {
-  if (!hasData) {
+}
+
+function InventoryMatrixAndDrawer(
+  props: Readonly<Omit<InventoryContentProps, 'hasData' | 'hasActiveFilters' | 'onClearFilters'>>
+) {
+  return (
+    <>
+      <InventoryMatrixTable
+        scenario={props.scenario}
+        visibleFacilities={props.visibleFacilities}
+        visibleMedicines={props.visibleMedicines}
+        enrichedMap={props.enrichedMap}
+        filteredCellKeys={props.filteredCellKeys}
+        selectedCellKey={props.selectedCellKey}
+        lastCellBtnRef={props.lastCellBtnRef}
+        onSelectCell={props.onSelectCell}
+      />
+      {props.selectedCell ? (
+        <InventoryBatchDrawer
+          selectedCell={props.selectedCell}
+          drawerRef={props.batchDrawerRef}
+          onClose={() => {
+            props.onSelectCell(null);
+            props.lastCellBtnRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      ) : null}
+      <InventoryFlatTable filteredCells={props.filteredCells} />
+    </>
+  );
+}
+
+export function InventoryContentBody(props: Readonly<InventoryContentProps>) {
+  if (!props.hasData) {
     return (
       <div className="panel-card">
         <Skeleton lines={5} height="2.25rem" label="Loading inventory matrix" />
       </div>
     );
   }
-  if (filteredCells.length === 0) {
+  if (props.filteredCells.length === 0) {
     return (
       <EmptyState
         title="No inventory matches current filters"
         description="Try clearing the search query or widening the facility, medicine, or risk filters."
         action={
-          hasActiveFilters ? (
-            <button type="button" className="btn btn-secondary" onClick={onClearFilters}>
+          props.hasActiveFilters ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={props.onClearFilters}
+            >
               Reset filters
             </button>
           ) : undefined
@@ -144,36 +180,5 @@ export function InventoryContentBody({
       />
     );
   }
-  return (
-    <>
-      <InventoryMatrixTable
-        scenario={scenario}
-        visibleFacilities={visibleFacilities}
-        visibleMedicines={visibleMedicines}
-        enrichedMap={enrichedMap}
-        filteredCellKeys={filteredCellKeys}
-        selectedCellKey={selectedCellKey}
-        lastCellBtnRef={lastCellBtnRef}
-        onSelectCell={onSelectCell}
-      />
-      {selectedCell ? (
-        <InventoryBatchDrawer
-          selectedCell={selectedCell}
-          drawerRef={batchDrawerRef}
-          onClose={() => {
-            onSelectCell(null);
-            lastCellBtnRef.current?.focus({ preventScroll: true });
-          }}
-        />
-      ) : null}
-      <DataTable
-        caption="Filtered Inventory Records"
-        captionSubtitle={`${filteredCells.length} facility-medicine records matching current filters`}
-        columns={INVENTORY_FLAT_COLUMNS}
-        rows={filteredCells}
-        getRowKey={(c) => `${c.item.facility_id}::${c.item.medicine_id}`}
-        initialSort={{ key: 'cover', direction: 'asc' }}
-      />
-    </>
-  );
+  return <InventoryMatrixAndDrawer {...props} />;
 }

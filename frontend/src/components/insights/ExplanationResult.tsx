@@ -103,6 +103,58 @@ function RecommendedActionsSection({
   );
 }
 
+function ExplanationHeaderCard({
+  explanation,
+  confidencePct,
+}: Readonly<{
+  explanation: ExplainResponse;
+  confidencePct: number;
+}>) {
+  return (
+    <section className="panel-card">
+      <div className="panel-header">
+        <div>
+          <h2 id="explain-result-heading" className="panel-title">
+            Decision Explanation
+          </h2>
+          <p className="panel-description">{explanation.summary}</p>
+        </div>
+
+        <div className="panel-controls">
+          <span className={`source-badge source-badge--${explanation.source}`}>
+            <AiInsightsIcon />
+            <span>{explanation.source === 'ai' ? 'AI' : 'Rules'}</span>
+          </span>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span className="field-label">Confidence: {confidencePct}%</span>
+            <div
+              className="confidence-meter"
+              role="progressbar"
+              aria-label="Explanation confidence"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={confidencePct}
+            >
+              <div
+                className="confidence-meter-fill"
+                style={{ width: `${confidencePct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h3 className="field-label" style={{ marginBottom: '0.35rem' }}>
+          Why the shortage or risk may occur
+        </h3>
+        <p className="recommendation-reason">{explanation.why_it_happens}</p>
+      </div>
+    </section>
+  );
+}
+
 export function ExplanationResult({ explanation }: Readonly<ExplanationResultProps>) {
   const confidencePct = Math.round(explanation.confidence * 100);
   const rankedFactors = useMemo(
@@ -112,47 +164,10 @@ export function ExplanationResult({ explanation }: Readonly<ExplanationResultPro
 
   return (
     <div className="page-stack" aria-labelledby="explain-result-heading">
-      <section className="panel-card">
-        <div className="panel-header">
-          <div>
-            <h2 id="explain-result-heading" className="panel-title">
-              Decision Explanation
-            </h2>
-            <p className="panel-description">{explanation.summary}</p>
-          </div>
-
-          <div className="panel-controls">
-            <span className={`source-badge source-badge--${explanation.source}`}>
-              <AiInsightsIcon />
-              <span>{explanation.source === 'ai' ? 'AI' : 'Rules'}</span>
-            </span>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span className="field-label">Confidence: {confidencePct}%</span>
-              <div
-                className="confidence-meter"
-                role="progressbar"
-                aria-label="Explanation confidence"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={confidencePct}
-              >
-                <div
-                  className="confidence-meter-fill"
-                  style={{ width: `${confidencePct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <h3 className="field-label" style={{ marginBottom: '0.35rem' }}>
-            Why the shortage or risk may occur
-          </h3>
-          <p className="recommendation-reason">{explanation.why_it_happens}</p>
-        </div>
-      </section>
+      <ExplanationHeaderCard
+        explanation={explanation}
+        confidencePct={confidencePct}
+      />
 
       <div className="insights-grid">
         <FactorsListSection factors={rankedFactors} />
