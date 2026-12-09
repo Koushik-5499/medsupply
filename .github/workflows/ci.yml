@@ -46,7 +46,7 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
 
       - run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
-      - run: ruff check app tests ../api/index.py
+      - run: ruff check app tests
       - run: mypy --strict app
       - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=85
 

@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/Koushik-5499/medsupply/actions/workflows/ci.yml/badge.svg)](https://github.com/Koushik-5499/medsupply/actions/workflows/ci.yml)
 
-An AI-powered medicine supply intelligence platform for the **Last-Mile Healthcare Crisis** challenge, designed to predict stockouts, detect expiry risks, recommend facility-to-facility redistribution, generate procurement plans, and explain every decision using simulated healthcare supply-chain data.
+An AI-powered medicine supply intelligence platform for the **Last-Mile Healthcare Crisis** challenge, hosted as a single-origin Google Cloud Run container serving a React 19 + Vite frontend and FastAPI analytical backend.
+
+- **Live Production URL (Google Cloud Run, `us-central1`):** https://medsupply-208196944423.us-central1.run.app (canonical service URL: https://medsupply-wut5fprkna-uc.a.run.app)
 
 ## Chosen Vertical
 
@@ -20,7 +22,7 @@ MedSupply combines deterministic operational analytics on a FastAPI backend with
 - **Medicine Expiry Intelligence (`backend/app/services/expiry.py` + `expiry_simulation.py`):** Simulates First-Expired-First-Out (FEFO) local burn across batches to calculate `units_likely_to_expire` within the lookahead horizon (default 30 days) and suggests wastage-minimizing actions (`Transfer`, `Prioritise use`, `Discount`, or `Return`).
 - **Smart Resource Redistribution (`backend/app/services/redistribution.py`, `redistribution_decisions.py`, `redistribution_constraints.py`, `redistribution_candidates.py`):** Matches urgent recipient shortages against donors holding surplus above safety stock (`21` days) plus near-expiry batches, prioritizing expiry rescue and transit speed while recording five auditable constraints per proposal (donor safety stock retention, arrival before stockout, vehicle capacity, remaining shelf life upon arrival, and cold-chain compatibility).
 - **Intelligent Procurement Planning (`backend/app/services/procurement.py` + `procurement_planner.py`):** Computes reorder points (`lead_time_days + 10` safety days), rounds order quantities up to supplier pack sizes (`10` units), defers unnecessary orders when pending incoming transfers cover the gap (`skipped_recommendations`), and schedules `order_by_date` across `immediate`, `soon`, and `planned` bands.
-- **AI Decision Intelligence (`backend/app/services/ai_explainer.py`, `gemini_client.py`, `gemini_schemas.py`, `explain_facts.py`, `explain_rules.py`):** Calls Google Gemini (`gemini-2.5-flash` with `gemini-3.5-flash-lite` fallback and an 8-second timeout) exclusively from the backend using validated ID enums and precomputed engine numbers only—never unvalidated free-text prompts—validates output against strict Pydantic schemas (blocking hallucinated IDs), and falls back deterministically to `source = "rules"` when unconfigured, timed out, or invalid.
+- **AI Decision Intelligence (`backend/app/services/ai_explainer.py`, `gemini_client.py`, `gemini_schemas.py`, `explain_facts.py`, `explain_rules.py`):** Calls Google Gemini (`gemini-3.6-flash` primary with `gemini-3.5-flash-lite` fallback and an 8-second timeout) exclusively from the backend using validated ID enums and precomputed engine numbers only—never unvalidated free-text prompts—validates output against strict Pydantic schemas (blocking hallucinated IDs), and falls back deterministically to `source = "rules"` when unconfigured, timed out, or invalid.
 
 ## How It Works
 
@@ -30,10 +32,11 @@ MedSupply combines deterministic operational analytics on a FastAPI backend with
 
 ## Architecture
 
-- **Frontend (`frontend/`):** React + Vite + TypeScript client UI (never calls Gemini directly).
-- **Backend (`backend/`):** Python FastAPI service hosting supply-chain analytics and backend-only Gemini AI integration.
+- **Frontend (`frontend/`):** React 19 + Vite + TypeScript client UI compiled to static assets inside the container and served from FastAPI on the same origin (never calls Gemini directly).
+- **Backend (`backend/`):** Python FastAPI service hosting supply-chain analytics, SPA static delivery, strict security headers/CSP middleware, and backend-only Gemini AI integration.
+- **Container Runtime (`Dockerfile`):** Multi-stage build (`node:24-alpine` frontend bundle + `python:3.12-slim` non-root `appuser` running `uvicorn` on port `8080`).
 - **Sample Data (`sample_data/`):** Simulated facility inventory, consumption history, batch expiry records, and supply-chain metadata.
-- **Documentation (`docs/`):** Project rules and architecture documentation.
+- **Documentation (`docs/`):** Project rules (`docs/PROJECT_RULES.md`) and REST API contract (`docs/API_CONTRACT.md`).
 
 ## Assumptions
 
@@ -41,7 +44,26 @@ MedSupply combines deterministic operational analytics on a FastAPI backend with
 - No real patient data (PHI/PII) or live clinical/physical intervention is involved.
 - Transfer and procurement proposals require review and authorization by facility personnel.
 
-## Setup
+## Environment Configuration
+
+Copy templates before local runs (never commit `.env` files or real credentials):
+- `backend/.env.example` → `backend/.env`
+- `frontend/.env.example` → `frontend/.env`
+
+| Variable | Side | Purpose | Cloud Run Production Setting |
+| --- | --- | --- | --- |
+| `PORT` | Backend | Listening port | `8080` (Cloud Run managed) |
+| `GEMINI_API_KEY` | Backend | Gemini API credential | Injected from Secret Manager `gemini-api-key:latest` |
+| `GEMINI_MODEL` | Backend | Primary official model ID | `gemini-3.6-flash` |
+| `GEMINI_FALLBACK_MODEL` | Backend | Fallback model on 404/429/503 | `gemini-3.5-flash-lite` |
+| `GEMINI_USE_VERTEXAI` | Backend | Enable Vertex AI Express (`enterprise=True`) | `false` (Gemini Developer API) |
+| `ALLOWED_ORIGINS` | Backend | Explicit comma-separated CORS origins (no `*`) | Both live `*.run.app` URLs |
+| `API_SHARED_SECRET` | Backend | Optional `X-API-Key` enforcement | Unset for public demo |
+| `VITE_USE_MOCK` | Frontend build | Use browser mock store vs live API | `false` (baked in `Dockerfile`) |
+| `VITE_API_BASE_URL` | Frontend build | Backend origin (`/` resolves same-origin) | `/` (baked in `Dockerfile`) |
+| `VITE_USER_ROLE` | Frontend build | Default demo role (`viewer` or `pharmacist`) | `pharmacist` |
+
+## Setup & Google Cloud Run Deployment
 
 1. **Backend (`backend/`, port `:8000`):**
    ```bash
@@ -65,29 +87,48 @@ MedSupply combines deterministic operational analytics on a FastAPI backend with
    GEMINI_API_KEY="<your-gemini-api-key>" make dev
    # or: GEMINI_API_KEY="<your-gemini-api-key>" bash scripts/run-dev.sh
    ```
-4. **Deploy as a Single-Origin Container on Google Cloud Run (with Secret Manager):**
+4. **Local Docker Build & Smoke Run:**
    ```bash
-   # Store the Gemini key strictly in Google Cloud Secret Manager (never commit or bake into Dockerfile)
-   printf '%s' "<your-gemini-api-key>" | gcloud secrets create gemini-api-key --data-file=-
+   docker build -t medsupply:local .
+   docker run --rm -p 8080:8080 -e PORT=8080 medsupply:local
+   ```
+5. **Deploy Single-Origin Container on Google Cloud Run (`medsupply-production-2026`, `us-central1`):**
+   - **Secret Manager Configuration (interactive masked input — never echo or pass keys in args):**
+     ```bash
+     read -rsp "Paste GEMINI_API_KEY: " GEMINI_KEY; echo
+     gcloud secrets create gemini-api-key --replication-policy=automatic --project=medsupply-production-2026
+     printf '%s' "$GEMINI_KEY" | gcloud secrets versions add gemini-api-key --data-file=- --project=medsupply-production-2026
+     unset GEMINI_KEY
+     gcloud secrets add-iam-policy-binding gemini-api-key \
+       --project=medsupply-production-2026 \
+       --member="serviceAccount:medsupply-runtime@medsupply-production-2026.iam.gserviceaccount.com" \
+       --role="roles/secretmanager.secretAccessor"
+     ```
+   - **Cloud Build & Cloud Run Deploy (`min=0`, `max=1`, `1 vCPU`, `512 MiB`, request-based billing):**
+     ```bash
+     gcloud builds submit \
+       --project=medsupply-production-2026 \
+       --tag=us-central1-docker.pkg.dev/medsupply-production-2026/medsupply/medsupply:latest .
 
-   # Build and deploy from the root Dockerfile (hosts built React SPA + FastAPI /api/* on port 8080)
-   gcloud run deploy medsupply \
-     --source . \
-     --region us-central1 \
-     --allow-unauthenticated \
-     --set-secrets GEMINI_API_KEY=gemini-api-key:latest \
-     --set-env-vars ALLOWED_ORIGINS=https://<your-cloud-run-service-url>
-   ```
-5. **Deploy Single-Origin Frontend + FastAPI on Vercel (Encrypted Secret Env Vars):**
-   ```bash
-   vercel link --yes --project medsupply
-   printf '%s' "<your-gemini-api-key>" | vercel env add GEMINI_API_KEY --environment production,preview --type secret --yes
-   vercel env add VITE_USE_MOCK --environment production,preview --no-sensitive --value "false" --yes
-   vercel env add VITE_API_BASE_URL --environment production,preview --no-sensitive --value "/" --yes
-   vercel env add ALLOWED_ORIGINS --environment production,preview --no-sensitive --value "https://<your-vercel-domain>" --yes
-   vercel deploy --prod --yes
-   ```
-   Routes `/api/*` run via `api/index.py` (wrapping `backend/app/main.py` with `sample_data/**` bundled via `vercel.json`), while built React/Vite SPA assets serve from `frontend/dist`.
+     gcloud run deploy medsupply \
+       --project=medsupply-production-2026 \
+       --region=us-central1 \
+       --platform=managed \
+       --image=us-central1-docker.pkg.dev/medsupply-production-2026/medsupply/medsupply:latest \
+       --service-account=medsupply-runtime@medsupply-production-2026.iam.gserviceaccount.com \
+       --allow-unauthenticated \
+       --port=8080 --cpu=1 --memory=512Mi \
+       --min-instances=0 --max-instances=1 --cpu-throttling \
+       --set-secrets=GEMINI_API_KEY=gemini-api-key:latest \
+       --set-env-vars='^|^GEMINI_MODEL=gemini-3.6-flash|GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite|GEMINI_USE_VERTEXAI=false|ALLOWED_ORIGINS=https://medsupply-208196944423.us-central1.run.app,https://medsupply-wut5fprkna-uc.a.run.app'
+     ```
+
+### Cost & Free-Tier Considerations
+
+- **Cloud Run (`min-instances=0`, `max-instances=1`, `--cpu-throttling`):** Scales to zero with no idle instance billing; request-based usage falls under the billing account's monthly Cloud Run Always Free allowance (2M requests, 360,000 GB-s memory, 180,000 vCPU-s, 1 GB North America egress) before standard pay-as-you-go rates apply.
+- **Cloud Build & Artifact Registry:** Current image footprint is `64.18 MB` in `us-central1` Artifact Registry (Always Free tier covers `0.5 GB` storage and `2,500` `e2-standard-2` build-minutes/month across the billing account). Clean unused older images regularly if iterating frequently.
+- **Secret Manager:** Always Free tier covers `6` active secret versions and `10,000` access operations/month per billing account; only 1 active secret version (`gemini-api-key`) is configured.
+- **Gemini API Billing (Separate):** Gemini Developer API usage is metered under the separate AI Studio account owning the API key and is not covered by Google Cloud Run Free Tier credits. Free-tier allowances can change and overages incur charges based on traffic.
 
 ## Testing
 
@@ -104,13 +145,13 @@ Run the full automated verification suite from the repository root with `make`, 
 
 MedSupply implements defence-in-depth protections across the FastAPI backend:
 
-- **Backend-Only AI & Secret Management:** Gemini API calls (`gemini-2.5-flash` / configured fallback) are executed strictly inside the FastAPI backend (`app/services/ai_explainer.py`); API keys are read from server environment variables (`backend/.env` is gitignored, only `.env.example` templates exist in git) and are scrubbed from structured logs by `SecretRedactionFilter`.
+- **Backend-Only AI & Secret Management:** Gemini API calls (`gemini-3.6-flash` / `gemini-3.5-flash-lite` fallback) are executed strictly inside the FastAPI backend (`app/services/ai_explainer.py` + `gemini_client.py`); secrets are injected from Google Secret Manager (`gemini-api-key:latest`) in Cloud Run (`backend/.env` is gitignored locally) and are scrubbed from structured logs by `SecretRedactionFilter`.
 - **Prompt Injection Defences:** `POST /api/explain` validates `facility_id`, `medicine_id`, `batch_id`, and `entity_id` against loaded store allowlists, excludes arbitrary raw user text from LLM prompts (`app/services/prompts.py`), validates all structured Gemini responses against Pydantic schemas, and falls back deterministically to `source = "rules"` on error or an 8-second timeout.
 - **Explicit CORS Allowlist:** `CORSMiddleware` permits only explicitly configured HTTP(S) origins from `ALLOWED_ORIGINS` (`http://localhost:5173,http://127.0.0.1:5173` by default) and rejects wildcard `*` entries at configuration startup.
 - **Constant-Time Shared Secret (`X-API-Key`) & Role Check (`X-Role`):** When `API_SHARED_SECRET` is configured, protected endpoints verify `X-API-Key` (or `X-API-Secret` / Bearer token) using constant-time `hmac.compare_digest` and log failed authentication attempts without exposing secrets. Transfer approval/rejection (`POST /api/redistribution/{id}/decision`) additionally enforces `X-Role: pharmacist`, denying and logging `viewer` or missing roles with `403 FORBIDDEN`.
 - **Tiered Rate Limiting (`slowapi`):** Enforces global rate limits (default `100/minute`) plus stricter per-endpoint limits on AI explanations (`12/minute` on `/api/explain`), CSV uploads (`6/minute` on `/api/upload/inventory`), and shared-scope transfer decisions (`30/minute` across `/api/redistribution/{id}/decision`), returning `429 RATE_LIMIT_EXCEEDED`.
 - **Strict Input Validation & CSV Hardening:** All Pydantic models enforce `extra="forbid"`, enums, numeric ranges, max lengths, and control-character stripping (`question`, `decided_by`, `note`); query/path IDs match `^[A-Za-z0-9_.-]{1,64}$`. `POST /api/upload/inventory` (`csv_validator.py`) enforces `.csv` extension, allowed CSV MIME types, 1 MB byte cap, 5,000-row cap, strict ISO date/integer parsing, and rejects spreadsheet formula injection cells starting with `=`, `+`, `-`, `@` (or control tabs/carriage returns).
-- **Security Headers & Generic Errors:** `SecurityHeadersMiddleware` and `vercel.json` enforce `Strict-Transport-Security`, `Cross-Origin-Opener-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, and strict `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` + `Cache-Control: no-store` on `/api/*` responses. Global exception handlers strip raw payload echo and omit stack traces from error responses and structured JSON logs.
+- **Security Headers & Generic Errors:** `SecurityHeadersMiddleware` enforces `Strict-Transport-Security`, `Cross-Origin-Opener-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and strict `Content-Security-Policy` headers (`default-src 'none'` + `Cache-Control: no-store` on `/api/*`, explicit CSP on SPA HTML). Global exception handlers strip raw payload echo and omit stack traces from error responses and structured JSON logs.
 - **Dependency, Quality & History Hygiene:** Verified clean against known CVEs with `pip-audit` and `npm audit`, statically scanned with `Bandit`, `Ruff`, `Pyright`, `Mypy`, `Complexipy`, `Radon`, `Xenon`, `eslint-plugin-sonarjs`, `eslint-plugin-jsx-a11y`, `jscpd`, and `knip`, and scanned across files and Git history for secrets with `Gitleaks`.
 
 ## Accessibility
@@ -132,7 +173,7 @@ The React UI implements semantic HTML landmarks, keyboard operability, and WCAG 
 ### Automated Quality Gates & Commands
 
 - **Lint, typecheck, and static analysis (`make lint`):**
-  - **Backend:** `ruff check app tests ../api/index.py` (enforces `C90` max complexity `8`, `PLR` max args `5`, Google `D` docstrings, `ANN`, `TRY`, `ARG`, `RET`, `PERF`, `N`, plus `E,F,I,B,UP,SIM,PIE,RUF`) and `mypy --strict app`.
+  - **Backend:** `ruff check app tests` (enforces `C90` max complexity `8`, `PLR` max args `5`, Google `D` docstrings, `ANN`, `TRY`, `ARG`, `RET`, `PERF`, `N`, plus `E,F,I,B,UP,SIM,PIE,RUF`) and `mypy --strict app`.
   - **Frontend:** `eslint . --max-warnings 0` (`typescript-eslint` `strictTypeChecked` + `stylisticTypeChecked` + `eslint-plugin-sonarjs` + `eslint-plugin-jsx-a11y`, max `50` lines/function, complexity `<= 8`, max `250` lines/file, max `4` params, max depth `3`), `tsc -b --noEmit`, `knip`, and `madge --circular --extensions ts,tsx src`.
 - **Tests & coverage (`make test`, `make coverage`):**
   - Run `make lint test coverage` from the repository root, or `cd frontend && npm run knip && npm run dep:circular && npm run build`.
@@ -149,5 +190,5 @@ The React UI implements semantic HTML landmarks, keyboard operability, and WCAG 
 | ESLint (`--max-warnings 0`) / Ruff / Mypy | Unenforced strict/sonarjs/mypy gates | **0** findings across frontend & backend |
 | `knip` / Circular deps (`madge`) / `jscpd` clones | Unverified | **0** `knip` issues, **0** cycles (117 files), **0.00%** source clones |
 | Frontend coverage (`vitest`) | 42 tests, 87.73% Stmts / 89.19% Lines | **42 tests, 89.62% Stmts / 91.01% Lines** |
-| Backend coverage (`pytest`, gate 85%+) | 59 tests, 94.09% total | **84 tests, 95.05% total** |
+| Backend coverage (`pytest`, gate 85%+) | 59 tests, 94.09% total | **86 tests, 95.00% total** |
 
