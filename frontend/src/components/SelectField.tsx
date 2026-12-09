@@ -11,7 +11,13 @@ interface SelectFieldProps {
   onChange: (value: string) => void;
 }
 
-export function SelectField({ id, label, value, options, onChange }: SelectFieldProps) {
+export function SelectField({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: Readonly<SelectFieldProps>) {
   return (
     <div className="field-group">
       <label htmlFor={id} className="field-label">

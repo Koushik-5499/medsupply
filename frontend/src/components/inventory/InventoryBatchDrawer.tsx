@@ -55,11 +55,42 @@ interface InventoryBatchDrawerProps {
   onClose: () => void;
 }
 
+function BatchDetailMeta({ selectedCell }: Readonly<{ selectedCell: EnrichedCell }>) {
+  const coverLabel =
+    selectedCell.daysOfCover !== null ? `${selectedCell.daysOfCover} days` : 'Unlimited';
+  return (
+    <div className="batch-detail-meta">
+      <span>
+        Total Stock:{' '}
+        <strong>
+          {selectedCell.item.total_quantity} {selectedCell.item.unit}
+        </strong>
+      </span>
+      <span>
+        Days of Cover: <strong>{coverLabel}</strong>
+      </span>
+      {selectedCell.forecast ? (
+        <>
+          <span>
+            Daily Burn:{' '}
+            <strong>{selectedCell.forecast.avg_daily_consumption}/day</strong>
+          </span>
+          <span>
+            Predicted Stockout:{' '}
+            <strong>{selectedCell.forecast.predicted_stockout_date ?? 'None'}</strong>
+          </span>
+        </>
+      ) : null}
+      <RiskBadge level={selectedCell.riskLevel} />
+    </div>
+  );
+}
+
 export function InventoryBatchDrawer({
   selectedCell,
   drawerRef,
   onClose,
-}: InventoryBatchDrawerProps) {
+}: Readonly<InventoryBatchDrawerProps>) {
   return (
     <section
       ref={drawerRef}
@@ -82,35 +113,7 @@ export function InventoryBatchDrawer({
         </button>
       </div>
 
-      <div className="batch-detail-meta">
-        <span>
-          Total Stock:{' '}
-          <strong>
-            {selectedCell.item.total_quantity} {selectedCell.item.unit}
-          </strong>
-        </span>
-        <span>
-          Days of Cover:{' '}
-          <strong>
-            {selectedCell.daysOfCover !== null
-              ? `${selectedCell.daysOfCover} days`
-              : 'Unlimited'}
-          </strong>
-        </span>
-        {selectedCell.forecast ? (
-          <>
-            <span>
-              Daily Burn:{' '}
-              <strong>{selectedCell.forecast.avg_daily_consumption}/day</strong>
-            </span>
-            <span>
-              Predicted Stockout:{' '}
-              <strong>{selectedCell.forecast.predicted_stockout_date ?? 'None'}</strong>
-            </span>
-          </>
-        ) : null}
-        <RiskBadge level={selectedCell.riskLevel} />
-      </div>
+      <BatchDetailMeta selectedCell={selectedCell} />
 
       <DataTable
         caption={`Batches for ${selectedCell.item.medicine_name} at ${selectedCell.item.facility_name}`}

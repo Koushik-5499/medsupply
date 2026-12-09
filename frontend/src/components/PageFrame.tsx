@@ -14,7 +14,7 @@ export function PageFrame({
   liveText,
   actions,
   children,
-}: PageFrameProps) {
+}: Readonly<PageFrameProps>) {
   return (
     <div className="page-stack">
       {liveText !== undefined ? (

@@ -8,7 +8,12 @@ export interface EmptyStateProps {
   action?: ReactNode;
 }
 
-export function EmptyState({ title, description, icon, action }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  description,
+  icon,
+  action,
+}: Readonly<EmptyStateProps>) {
   return (
     <div className="state-panel" role="status">
       <div className="state-panel-icon">{icon ?? <InboxIcon />}</div>

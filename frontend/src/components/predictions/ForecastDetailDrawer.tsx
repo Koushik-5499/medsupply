@@ -9,7 +9,42 @@ export interface ForecastDetailDrawerProps {
   onClose: () => void;
 }
 
-export function ForecastDetailDrawer({ forecast, onClose }: ForecastDetailDrawerProps) {
+function ForecastMetaRow({ forecast }: Readonly<{ forecast: ForecastItem }>) {
+  const coverLabel =
+    forecast.days_to_stockout !== null ? `${forecast.days_to_stockout} days` : 'Unlimited';
+  return (
+    <div className="batch-detail-meta">
+      <span>
+        Current Stock: <strong>{forecast.current_stock} units</strong>
+      </span>
+      <span>
+        Avg Daily Use: <strong>{forecast.avg_daily_consumption}/day</strong>
+      </span>
+      <span>
+        Recent 14d Avg: <strong>{forecast.recent_14d_avg}/day</strong> (
+        {forecast.consumption_trend})
+      </span>
+      <span>
+        Days to Stockout: <strong>{coverLabel}</strong>
+      </span>
+      <span>
+        Predicted Date: <strong>{forecast.predicted_stockout_date ?? 'N/A'}</strong>
+      </span>
+      <span>
+        30d Projected Demand: <strong>{forecast.projected_consumption_30d} units</strong>
+      </span>
+      <span>
+        Confidence: <strong>{Math.round(forecast.confidence * 100)}%</strong>
+      </span>
+      <RiskBadge level={forecast.risk_level} />
+    </div>
+  );
+}
+
+export function ForecastDetailDrawer({
+  forecast,
+  onClose,
+}: Readonly<ForecastDetailDrawerProps>) {
   const drawerRef = useRef<HTMLElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -61,37 +96,7 @@ export function ForecastDetailDrawer({ forecast, onClose }: ForecastDetailDrawer
         </button>
       </div>
 
-      <div className="batch-detail-meta">
-        <span>
-          Current Stock: <strong>{forecast.current_stock} units</strong>
-        </span>
-        <span>
-          Avg Daily Use: <strong>{forecast.avg_daily_consumption}/day</strong>
-        </span>
-        <span>
-          Recent 14d Avg: <strong>{forecast.recent_14d_avg}/day</strong> (
-          {forecast.consumption_trend})
-        </span>
-        <span>
-          Days to Stockout:{' '}
-          <strong>
-            {forecast.days_to_stockout !== null
-              ? `${forecast.days_to_stockout} days`
-              : 'Unlimited'}
-          </strong>
-        </span>
-        <span>
-          Predicted Date: <strong>{forecast.predicted_stockout_date ?? 'N/A'}</strong>
-        </span>
-        <span>
-          30d Projected Demand:{' '}
-          <strong>{forecast.projected_consumption_30d} units</strong>
-        </span>
-        <span>
-          Confidence: <strong>{Math.round(forecast.confidence * 100)}%</strong>
-        </span>
-        <RiskBadge level={forecast.risk_level} />
-      </div>
+      <ForecastMetaRow forecast={forecast} />
 
       <ConsumptionTrendChart forecast={forecast} />
     </section>

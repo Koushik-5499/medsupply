@@ -26,7 +26,7 @@ export interface RiskBadgeProps {
   label?: string;
 }
 
-export function RiskBadge({ level, label }: RiskBadgeProps) {
+export function RiskBadge({ level, label }: Readonly<RiskBadgeProps>) {
   const meta = RISK_META[level];
   return (
     <span className={`risk-badge risk-badge--${level}`}>

@@ -12,7 +12,7 @@ export function Skeleton({
   height = '1rem',
   circle = false,
   label = 'Loading content',
-}: SkeletonProps) {
+}: Readonly<SkeletonProps>) {
   const count = Math.max(1, lines);
   return (
     <div className="skeleton-group" role="status" aria-busy="true" aria-label={label}>

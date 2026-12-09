@@ -14,7 +14,7 @@ export function PageErrorView({
   message,
   onRetry,
   liveText,
-}: PageErrorViewProps) {
+}: Readonly<PageErrorViewProps>) {
   return (
     <div className="page-stack">
       {liveText !== undefined ? (

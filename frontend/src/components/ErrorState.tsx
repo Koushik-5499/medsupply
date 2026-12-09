@@ -14,7 +14,7 @@ export function ErrorState({
   onRetry,
   retryLabel = 'Try again',
   headingLevel = 'h2',
-}: ErrorStateProps) {
+}: Readonly<ErrorStateProps>) {
   const Heading = headingLevel;
   return (
     <div className="state-panel state-panel--error" role="alert">

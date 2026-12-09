@@ -16,6 +16,50 @@ interface InventoryFiltersBarProps {
   onClearFilters: () => void;
 }
 
+function FilterSelect({
+  id,
+  label,
+  value,
+  options,
+  defaultLabel,
+  onChange,
+}: Readonly<{
+  id: string;
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  defaultLabel: string;
+  onChange: (value: string) => void;
+}>) {
+  return (
+    <div className="field-group">
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      <select
+        id={id}
+        className="field-control"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="all">{defaultLabel}</option>
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const RISK_FILTER_OPTIONS = [
+  { value: 'critical', label: 'Critical' },
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+];
+
 export function InventoryFiltersBar({
   facilities,
   medicineOptions,
@@ -29,66 +73,34 @@ export function InventoryFiltersBar({
   onRiskChange,
   onSearchChange,
   onClearFilters,
-}: InventoryFiltersBarProps) {
+}: Readonly<InventoryFiltersBarProps>) {
   return (
     <section className="inventory-toolbar" aria-label="Inventory filters">
       <div className="inventory-filters">
-        <div className="field-group">
-          <label htmlFor="inv-facility-filter" className="field-label">
-            Facility
-          </label>
-          <select
-            id="inv-facility-filter"
-            className="field-control"
-            value={facilityFilter}
-            onChange={(e) => onFacilityChange(e.target.value)}
-          >
-            <option value="all">All facilities</option>
-            {facilities.map((fac) => (
-              <option key={fac.facility_id} value={fac.facility_id}>
-                {fac.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field-group">
-          <label htmlFor="inv-medicine-filter" className="field-label">
-            Medicine
-          </label>
-          <select
-            id="inv-medicine-filter"
-            className="field-control"
-            value={medicineFilter}
-            onChange={(e) => onMedicineChange(e.target.value)}
-          >
-            <option value="all">All medicines</option>
-            {medicineOptions.map((med) => (
-              <option key={med.id} value={med.id}>
-                {med.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field-group">
-          <label htmlFor="inv-risk-filter" className="field-label">
-            Risk level
-          </label>
-          <select
-            id="inv-risk-filter"
-            className="field-control"
-            value={riskFilter}
-            onChange={(e) => onRiskChange(e.target.value as 'all' | RiskLevel)}
-          >
-            <option value="all">All risk levels</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-        </div>
-
+        <FilterSelect
+          id="inv-facility-filter"
+          label="Facility"
+          value={facilityFilter}
+          defaultLabel="All facilities"
+          options={facilities.map((f) => ({ value: f.facility_id, label: f.name }))}
+          onChange={onFacilityChange}
+        />
+        <FilterSelect
+          id="inv-medicine-filter"
+          label="Medicine"
+          value={medicineFilter}
+          defaultLabel="All medicines"
+          options={medicineOptions.map((m) => ({ value: m.id, label: m.name }))}
+          onChange={onMedicineChange}
+        />
+        <FilterSelect
+          id="inv-risk-filter"
+          label="Risk level"
+          value={riskFilter}
+          defaultLabel="All risk levels"
+          options={RISK_FILTER_OPTIONS}
+          onChange={(val) => onRiskChange(val as 'all' | RiskLevel)}
+        />
         <div className="field-group inventory-search">
           <label htmlFor="inv-search-input" className="field-label">
             Search

@@ -22,7 +22,7 @@ export function StatCard({
   accent = 'brand',
   loading = false,
   headingLevel = 'h2',
-}: StatCardProps) {
+}: Readonly<StatCardProps>) {
   const Heading = headingLevel;
   return (
     <article className={`stat-card stat-card--accent-${accent}`}>

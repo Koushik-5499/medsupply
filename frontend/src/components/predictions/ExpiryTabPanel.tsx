@@ -90,7 +90,7 @@ interface ExpiryTabPanelProps {
   expiry: ExpiryResponse;
 }
 
-export function ExpiryTabPanel({ expiry }: ExpiryTabPanelProps) {
+export function ExpiryTabPanel({ expiry }: Readonly<ExpiryTabPanelProps>) {
   return (
     <div className="page-stack">
       <section className="stats-grid" aria-label="Expiry summary metrics">
