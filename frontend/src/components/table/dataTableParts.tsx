@@ -93,6 +93,22 @@ function TableDataRow<T>({
   );
 }
 
+interface TableGridProps<T> {
+  columns: DataTableColumn<T>[];
+  sortedRows: T[];
+  sortState: SortState | null;
+  onSort: (key: string) => void;
+  getRowKey: (row: T) => string;
+  selectedRowKey?: string | null;
+  onRowClick?: (row: T) => void;
+}
+
+interface DataTableContentProps<T> extends TableGridProps<T> {
+  caption: string;
+  captionSubtitle?: string;
+  hideCaption: boolean;
+}
+
 function TableHeadAndBody<T>({
   columns,
   sortedRows,
@@ -101,15 +117,7 @@ function TableHeadAndBody<T>({
   getRowKey,
   selectedRowKey,
   onRowClick,
-}: Readonly<{
-  columns: DataTableColumn<T>[];
-  sortedRows: T[];
-  sortState: SortState | null;
-  onSort: (key: string) => void;
-  getRowKey: (row: T) => string;
-  selectedRowKey?: string | null;
-  onRowClick?: (row: T) => void;
-}>) {
+}: Readonly<TableGridProps<T>>) {
   return (
     <>
       <thead>
@@ -146,25 +154,8 @@ export function DataTableContent<T>({
   caption,
   captionSubtitle,
   hideCaption,
-  columns,
-  sortedRows,
-  sortState,
-  onSort,
-  getRowKey,
-  selectedRowKey,
-  onRowClick,
-}: Readonly<{
-  caption: string;
-  captionSubtitle?: string;
-  hideCaption: boolean;
-  columns: DataTableColumn<T>[];
-  sortedRows: T[];
-  sortState: SortState | null;
-  onSort: (key: string) => void;
-  getRowKey: (row: T) => string;
-  selectedRowKey?: string | null;
-  onRowClick?: (row: T) => void;
-}>) {
+  ...gridProps
+}: Readonly<DataTableContentProps<T>>) {
   return (
     <div className="data-table-wrapper" role="region" aria-label={caption}>
       <table className="data-table">
@@ -174,15 +165,7 @@ export function DataTableContent<T>({
             <span className="data-table-caption-sub">{captionSubtitle}</span>
           ) : null}
         </caption>
-        <TableHeadAndBody
-          columns={columns}
-          sortedRows={sortedRows}
-          sortState={sortState}
-          onSort={onSort}
-          getRowKey={getRowKey}
-          selectedRowKey={selectedRowKey}
-          onRowClick={onRowClick}
-        />
+        <TableHeadAndBody {...gridProps} />
       </table>
     </div>
   );

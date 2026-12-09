@@ -1,20 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
-import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AppRoutes } from '../App';
 import { resetMockStore } from '../api';
-import { AppStateProvider } from '../context/AppStateContext';
 import type { ScenarioId } from '../types';
+import { renderAppRoute } from './pageTestHarness';
 
 function renderDashboard(scenario: ScenarioId = 'challenge') {
-  return render(
-    <AppStateProvider initialTheme="dark" initialScenario={scenario}>
-      <MemoryRouter initialEntries={['/']}>
-        <AppRoutes />
-      </MemoryRouter>
-    </AppStateProvider>
-  );
+  return renderAppRoute('/', scenario);
 }
 
 async function testDashboardKpisAndExtended() {

@@ -77,18 +77,29 @@ async function testRbacAndDecisionFlows({ page }: { page: Page }) {
   assertCleanTracker(tracker);
 }
 
-async function verifyDesktopDarkAndSkipLink(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  for (const route of ALL_ROUTES) {
+async function verifyRoutesAccessibility(
+  page: Page,
+  routes: string[],
+  themeLabel: string,
+  checkOverflow = false
+) {
+  for (const route of routes) {
     await page.goto(route);
     await page.waitForSelector('h1');
     if (route === '/') {
       await page.locator('.leaflet-marker-icon').first().click();
       await expect(page.locator('.leaflet-popup-content')).toBeVisible();
     }
-    await assertAxeClean(page, `Axe Dark violations on ${route}`);
-    await assertNoOverflow(page, `Horizontal overflow on ${route} (1280px)`);
+    await assertAxeClean(page, `Axe ${themeLabel} violations on ${route}`);
+    if (checkOverflow) {
+      await assertNoOverflow(page, `Horizontal overflow on ${route} (1280px)`);
+    }
   }
+}
+
+async function verifyDesktopDarkAndSkipLink(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await verifyRoutesAccessibility(page, ALL_ROUTES, 'Dark', true);
   await page.goto('/');
   await page.waitForSelector('h1');
   await page.keyboard.press('Tab');
@@ -100,15 +111,7 @@ async function verifyDesktopDarkAndSkipLink(page: Page) {
 async function verifyLightAndMobileViewports(page: Page) {
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  for (const route of ['/', '/inventory', '/redistribution']) {
-    await page.goto(route);
-    await page.waitForSelector('h1');
-    if (route === '/') {
-      await page.locator('.leaflet-marker-icon').first().click();
-      await expect(page.locator('.leaflet-popup-content')).toBeVisible();
-    }
-    await assertAxeClean(page, `Axe Light violations on ${route}`);
-  }
+  await verifyRoutesAccessibility(page, ['/', '/inventory', '/redistribution'], 'Light');
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
   await page.waitForSelector('h1');

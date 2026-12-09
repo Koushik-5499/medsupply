@@ -38,6 +38,16 @@ function findActiveForecast(
   );
 }
 
+interface ForecastChartHeaderProps {
+  activeForecast: ForecastItem;
+  facilityOptions: { id: string; name: string }[];
+  medicineOptions: { id: string; name: string }[];
+  showTable: boolean;
+  onSelectFacility: (id: string) => void;
+  onSelectMedicine: (id: string) => void;
+  onToggleTable: () => void;
+}
+
 function ForecastChartControls({
   activeForecast,
   facilityOptions,
@@ -46,15 +56,7 @@ function ForecastChartControls({
   onSelectFacility,
   onSelectMedicine,
   onToggleTable,
-}: Readonly<{
-  activeForecast: ForecastItem;
-  facilityOptions: { id: string; name: string }[];
-  medicineOptions: { id: string; name: string }[];
-  showTable: boolean;
-  onSelectFacility: (id: string) => void;
-  onSelectMedicine: (id: string) => void;
-  onToggleTable: () => void;
-}>) {
+}: Readonly<ForecastChartHeaderProps>) {
   return (
     <div className="panel-controls">
       <SelectField
@@ -84,17 +86,7 @@ function ForecastChartControls({
   );
 }
 
-function ForecastChartHeader(
-  props: Readonly<{
-    activeForecast: ForecastItem;
-    facilityOptions: { id: string; name: string }[];
-    medicineOptions: { id: string; name: string }[];
-    showTable: boolean;
-    onSelectFacility: (id: string) => void;
-    onSelectMedicine: (id: string) => void;
-    onToggleTable: () => void;
-  }>
-) {
+function ForecastChartHeader(props: Readonly<ForecastChartHeaderProps>) {
   return (
     <div className="panel-header">
       <div>

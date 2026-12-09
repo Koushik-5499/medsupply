@@ -1,4 +1,5 @@
 import type { Facility, RiskLevel } from '../../types';
+import { SelectField } from '../SelectField';
 import type { MedicineOption } from './inventoryHelpers';
 
 interface InventoryFiltersBarProps {
@@ -16,50 +17,11 @@ interface InventoryFiltersBarProps {
   onClearFilters: () => void;
 }
 
-function FilterSelect({
-  id,
-  label,
-  value,
-  options,
-  defaultLabel,
-  onChange,
-}: Readonly<{
-  id: string;
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  defaultLabel: string;
-  onChange: (value: string) => void;
-}>) {
-  return (
-    <div className="field-group">
-      <label htmlFor={id} className="field-label">
-        {label}
-      </label>
-      <select
-        id={id}
-        className="field-control"
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-        }}
-      >
-        <option value="all">{defaultLabel}</option>
-        {options.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 const RISK_FILTER_OPTIONS = [
-  { value: 'critical', label: 'Critical' },
-  { value: 'high', label: 'High' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'low', label: 'Low' },
+  { id: 'critical', name: 'Critical' },
+  { id: 'high', name: 'High' },
+  { id: 'medium', name: 'Medium' },
+  { id: 'low', name: 'Low' },
 ];
 
 function InventorySearchInput({
@@ -101,28 +63,31 @@ function InventoryFilterFields({
 >) {
   return (
     <div className="inventory-filters">
-      <FilterSelect
+      <SelectField
         id="inv-facility-filter"
         label="Facility"
         value={facilityFilter}
-        defaultLabel="All facilities"
-        options={facilities.map((f) => ({ value: f.facility_id, label: f.name }))}
+        options={[
+          { id: 'all', name: 'All facilities' },
+          ...facilities.map((f) => ({ id: f.facility_id, name: f.name })),
+        ]}
         onChange={onFacilityChange}
       />
-      <FilterSelect
+      <SelectField
         id="inv-medicine-filter"
         label="Medicine"
         value={medicineFilter}
-        defaultLabel="All medicines"
-        options={medicineOptions.map((m) => ({ value: m.id, label: m.name }))}
+        options={[
+          { id: 'all', name: 'All medicines' },
+          ...medicineOptions.map((m) => ({ id: m.id, name: m.name })),
+        ]}
         onChange={onMedicineChange}
       />
-      <FilterSelect
+      <SelectField
         id="inv-risk-filter"
         label="Risk level"
         value={riskFilter}
-        defaultLabel="All risk levels"
-        options={RISK_FILTER_OPTIONS}
+        options={[{ id: 'all', name: 'All risk levels' }, ...RISK_FILTER_OPTIONS]}
         onChange={(val) => {
           onRiskChange(val as 'all' | RiskLevel);
         }}

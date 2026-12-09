@@ -1,20 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
-import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AppRoutes } from '../App';
 import { resetMockStore } from '../api';
-import { AppStateProvider } from '../context/AppStateContext';
+import { renderAppRoute } from './pageTestHarness';
 
-function renderRoute(path: string) {
-  return render(
-    <AppStateProvider initialTheme="dark" initialScenario="challenge">
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
-    </AppStateProvider>
-  );
-}
+const renderRoute = (path: string) => renderAppRoute(path);
 
 describe('ProcurementPage', () => {
   beforeEach(() => {
