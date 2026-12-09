@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -70,7 +71,7 @@ def test_shared_secret_enforcement_when_configured() -> None:
         assert ok_bearer.status_code == 200
 
 
-def test_secret_redaction_in_logger(caplog) -> None:
+def test_secret_redaction_in_logger(caplog: pytest.LogCaptureFixture) -> None:
     logger = configure_logging(level="INFO", secrets_to_redact=("secret-xyz-123",))
     with caplog.at_level(logging.INFO, logger="medsupply"):
         logger.info("Attempted call with key secret-xyz-123 failed")

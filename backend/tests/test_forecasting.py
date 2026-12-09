@@ -83,20 +83,10 @@ def test_configurable_risk_thresholds() -> None:
     assert classify_risk_level(6.5, strict) == "critical"
 
 
-def test_forecast_edge_cases_missing_zero_and_negative_stock() -> None:
+def test_forecast_edge_cases_missing_and_zero_consumption() -> None:
     as_of = date(2026, 12, 7)
-
-    # 1. Missing history with positive stock
     missing_hist = forecast_pair(
-        PairForecastInput(
-            facility_id="F1",
-            facility_name="Facility 1",
-            medicine_id="M1",
-            medicine_name="Med 1",
-            current_stock=20,
-            history=[],
-            as_of_date=as_of,
-        )
+        PairForecastInput("F1", "Facility 1", "M1", "Med 1", 20, [], as_of)
     )
     assert missing_hist.avg_daily_consumption == 0.0
     assert missing_hist.days_to_stockout is None
@@ -104,55 +94,30 @@ def test_forecast_edge_cases_missing_zero_and_negative_stock() -> None:
     assert missing_hist.risk_level == "low"
     assert missing_hist.confidence == 0.2
 
-    # 2. Zero consumption over 30 days
     zero_cons = forecast_pair(
-        PairForecastInput(
-            facility_id="F1",
-            facility_name="Facility 1",
-            medicine_id="M1",
-            medicine_name="Med 1",
-            current_stock=20,
-            history=_make_history([0] * 30, as_of),
-            as_of_date=as_of,
-        )
+        PairForecastInput("F1", "Facility 1", "M1", "Med 1", 20, _make_history([0] * 30, as_of), as_of)
     )
     assert zero_cons.avg_daily_consumption == 0.0
     assert zero_cons.days_to_stockout is None
     assert zero_cons.risk_level == "low"
 
-    # 3. Zero stock
+
+def test_forecast_edge_cases_zero_negative_stock_and_confidence() -> None:
+    as_of = date(2026, 12, 7)
     zero_stock = forecast_pair(
-        PairForecastInput(
-            facility_id="F1",
-            facility_name="Facility 1",
-            medicine_id="M1",
-            medicine_name="Med 1",
-            current_stock=0,
-            history=_make_history([2] * 30, as_of),
-            as_of_date=as_of,
-        )
+        PairForecastInput("F1", "Facility 1", "M1", "Med 1", 0, _make_history([2] * 30, as_of), as_of)
     )
     assert zero_stock.days_to_stockout == 0.0
     assert zero_stock.predicted_stockout_date == "2026-12-07"
     assert zero_stock.risk_level == "critical"
 
-    # 4. Negative stock anomaly
     neg_stock = forecast_pair(
-        PairForecastInput(
-            facility_id="F1",
-            facility_name="Facility 1",
-            medicine_id="M1",
-            medicine_name="Med 1",
-            current_stock=-4,
-            history=_make_history([2] * 30, as_of),
-            as_of_date=as_of,
-        )
+        PairForecastInput("F1", "Facility 1", "M1", "Med 1", -4, _make_history([2] * 30, as_of), as_of)
     )
     assert neg_stock.days_to_stockout == 0.0
     assert neg_stock.predicted_stockout_date == "2026-12-07"
     assert neg_stock.risk_level == "critical"
 
-    # Confidence scales with sample size and inverse variance
     low_var = compute_confidence(_make_history([3] * 45, as_of))
     high_var = compute_confidence(_make_history([0, 10, 0, 10, 0] * 9, as_of))
     assert low_var > high_var

@@ -179,58 +179,31 @@ def test_api_expiry_extended_cold_chain_matches_cold_chain_recipient(
     assert "West River" in batches[0]["suggested_action"]
 
 
-def test_fefo_edge_dates_boundary_today_and_zero_qty() -> None:
-    as_of = date(2026, 12, 7)
-    batches = [
-        BatchRecord(
-            facility_id="FAC-1",
-            medicine_id="MED-1",
-            batch_id="B-EMPTY",
-            quantity=0,
-            expiry_date=as_of + timedelta(days=5),
-            received_date=as_of - timedelta(days=20),
-        ),
-        BatchRecord(
-            facility_id="FAC-1",
-            medicine_id="MED-1",
-            batch_id="B-TODAY",
-            quantity=8,
-            expiry_date=as_of,
-            received_date=as_of - timedelta(days=90),
-        ),
-        BatchRecord(
-            facility_id="FAC-1",
-            medicine_id="MED-1",
-            batch_id="B-BOUNDARY-30",
-            quantity=80,
-            expiry_date=as_of + timedelta(days=30),
-            received_date=as_of - timedelta(days=60),
-        ),
-        BatchRecord(
-            facility_id="FAC-1",
-            medicine_id="MED-1",
-            batch_id="B-OUTSIDE-31",
-            quantity=80,
-            expiry_date=as_of + timedelta(days=31),
-            received_date=as_of - timedelta(days=10),
-        ),
+def _edge_boundary_batches(as_of: date) -> list[BatchRecord]:
+    return [
+        BatchRecord("FAC-1", "MED-1", "B-EMPTY", 0, as_of + timedelta(days=5), as_of - timedelta(days=20)),
+        BatchRecord("FAC-1", "MED-1", "B-TODAY", 8, as_of, as_of - timedelta(days=90)),
+        BatchRecord("FAC-1", "MED-1", "B-BOUNDARY-30", 80, as_of + timedelta(days=30), as_of - timedelta(days=60)),
+        BatchRecord("FAC-1", "MED-1", "B-OUTSIDE-31", 80, as_of + timedelta(days=31), as_of - timedelta(days=10)),
     ]
 
+
+def test_fefo_edge_dates_boundary_today_and_zero_qty() -> None:
+    as_of = date(2026, 12, 7)
     flagged = simulate_fefo_expiry_for_pair(
         FefoSimulationInput(
             facility_id="FAC-1",
             facility_name="Clinic 1",
             medicine_id="MED-1",
             medicine_name="Med 1",
-            batches=batches,
+            batches=_edge_boundary_batches(as_of),
             avg_daily_consumption=2.0,
             as_of_date=as_of,
             unit_cost_usd=1.0,
             horizon_days=30,
         )
     )
-    flagged_ids = [b.batch_id for b in flagged]
-    assert flagged_ids == ["B-TODAY", "B-BOUNDARY-30"]
+    assert [b.batch_id for b in flagged] == ["B-TODAY", "B-BOUNDARY-30"]
     assert flagged[0].days_to_expiry == 0
     assert flagged[0].units_likely_to_expire == 8
     assert flagged[1].days_to_expiry == 30
