@@ -17,6 +17,7 @@ class SecretRedactionFilter(logging.Filter):
         self._secrets = [s for s in secrets if s]
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Redact configured secrets and bearer/API auth headers in log messages."""
         msg = record.getMessage()
         for secret in self._secrets:
             if secret in msg:

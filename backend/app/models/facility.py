@@ -2,6 +2,8 @@ from app.models.common import ContractModel, FacilityType, ScenarioId
 
 
 class Facility(ContractModel):
+    """Facility status, capacity, and peer distance summary."""
+
     facility_id: str
     name: str
     facility_type: FacilityType
@@ -17,6 +19,8 @@ class Facility(ContractModel):
 
 
 class FacilitiesResponse(ContractModel):
+    """Response payload listing facilities and network distances."""
+
     scenario: ScenarioId
     as_of_date: str
     count: int

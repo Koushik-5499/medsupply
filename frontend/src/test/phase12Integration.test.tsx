@@ -113,7 +113,9 @@ describe('Phase 12 Frontend-Backend Alignment', () => {
     });
 
     renderRoute('/redistribution');
-    await screen.findByText(/Backend safety floor: 81 >= 43 units/i);
+    expect(
+      await screen.findByText(/Backend safety floor: 81 >= 43 units/i)
+    ).toBeInTheDocument();
   });
 
   it('persists Uploaded CSV option across scenario switching and updates role in Settings', async () => {

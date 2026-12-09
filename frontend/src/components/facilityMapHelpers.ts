@@ -110,10 +110,15 @@ function appendPopupMetricLine(
   parent.append(row);
 }
 
+export const FACILITY_STATUS_LABELS: Record<FacilitySupplyStatus, string> = {
+  shortage: 'Shortage',
+  surplus: 'Surplus',
+  balanced: 'Balanced',
+};
+
 export function createFacilityPopupElement(row: FacilityOverviewRow): HTMLDivElement {
   const { facility, status, shortageCount, minDaysCover } = row;
-  const statusLabel =
-    status === 'shortage' ? 'Shortage' : status === 'surplus' ? 'Surplus' : 'Balanced';
+  const statusLabel = FACILITY_STATUS_LABELS[status];
 
   const container = document.createElement('div');
   container.style.minWidth = '190px';

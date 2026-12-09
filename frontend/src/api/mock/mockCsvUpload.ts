@@ -105,12 +105,12 @@ function buildUploadedForecasts(
   return items.map((item) => {
     const prev = forecastMeta.get(`${item.facility_id}::${item.medicine_id}`);
     const avgDaily = prev?.avg_daily_consumption ?? 1.5;
-    const daysToStockout =
-      item.total_quantity <= 0
-        ? 0
-        : avgDaily > 0
-          ? Number((item.total_quantity / avgDaily).toFixed(1))
-          : null;
+    let daysToStockout: number | null = null;
+    if (item.total_quantity <= 0) {
+      daysToStockout = 0;
+    } else if (avgDaily > 0) {
+      daysToStockout = Number((item.total_quantity / avgDaily).toFixed(1));
+    }
     return {
       facility_id: item.facility_id,
       facility_name: item.facility_name,
@@ -211,8 +211,9 @@ export async function parseAndStoreUploadedCsv(
       );
     }
 
-    if (!grouped.has(key)) {
-      grouped.set(key, {
+    let entry = grouped.get(key);
+    if (!entry) {
+      entry = {
         facility_id: row.facility_id,
         facility_name: facIndex[row.facility_id]?.name ?? row.facility_id,
         medicine_id: row.medicine_id,
@@ -224,10 +225,9 @@ export async function parseAndStoreUploadedCsv(
         total_quantity: 0,
         earliest_expiry_date: null,
         batches: [],
-      });
+      };
+      grouped.set(key, entry);
     }
-
-    const entry = grouped.get(key)!;
     entry.batches.push({
       batch_id: row.batch_id,
       quantity: qty,

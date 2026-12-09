@@ -38,6 +38,7 @@ async def get_redistribution(
     repo: InMemorySupplyRepository = Depends(get_repository),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> RedistributionResponse:
+    """Return prioritized inter-facility redistribution proposals and audit history."""
     store = repo.get_store(scenario)
     return build_redistribution_response(
         store,
@@ -63,6 +64,7 @@ async def decide_redistribution(
     repo: InMemorySupplyRepository = Depends(get_repository),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> RedistributionDecisionResponse:
+    """Apply an approve or reject decision to a pending redistribution proposal."""
     store = repo.get_store(scenario)
     return apply_redistribution_decision(
         store,

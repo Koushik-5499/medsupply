@@ -24,6 +24,7 @@ async def get_inventory(
     medicine_id: IdentifierQuery = None,
     repo: InMemorySupplyRepository = Depends(get_repository),
 ) -> InventoryResponse:
+    """Return facility-medicine inventory items sorted with FEFO batch ordering."""
     return list_inventory(
         repo=repo,
         scenario=scenario,
@@ -45,6 +46,7 @@ async def post_upload_inventory(
     repo: InMemorySupplyRepository = Depends(get_repository),
     settings: Settings = Depends(get_app_settings),
 ) -> UploadInventoryResponse:
+    """Validate and ingest an uploaded CSV inventory dataset into the uploaded scenario."""
     # Bounded read prevents reading oversized streams completely into memory.
     raw_bytes = await file.read(settings.max_upload_bytes + 1)
     return upload_inventory_csv(

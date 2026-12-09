@@ -4,9 +4,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from app.data.records import ConsumptionRecord, ScenarioStore
+from app.data.records import (
+    ConsumptionRecord,
+    FacilityRecord,
+    MedicineRecord,
+    ScenarioStore,
+)
 from app.models.analytics import ConsumptionPoint, ForecastItem, ForecastResponse
-from app.models.common import ConsumptionTrend, RiskLevel
+from app.models.common import ConsumptionTrend, RiskLevel, ScenarioId
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,21 +218,34 @@ def _filter_forecast_pairs(
     ]
 
 
-def _snapshot_forecast_inputs(store: ScenarioStore):
+@dataclass(frozen=True, slots=True)
+class ForecastInputSnapshot:
+    """Thread-safe immutable snapshot of scenario inputs for stockout forecasting."""
+
+    fac_map: dict[str, FacilityRecord]
+    stock_by_pair: dict[tuple[str, str], int]
+    all_pairs: list[tuple[str, str]]
+    as_of_date: date
+    consumption_copy: dict[tuple[str, str], list[ConsumptionRecord]]
+    medicines_map: dict[str, MedicineRecord]
+    scenario_id: ScenarioId
+
+
+def _snapshot_forecast_inputs(store: ScenarioStore) -> ForecastInputSnapshot:
     with store.lock:
         fac_map = {f.facility_id: f for f in store.facilities}
         stock_by_pair: dict[tuple[str, str], int] = defaultdict(int)
         for batch in store.batches:
             stock_by_pair[(batch.facility_id, batch.medicine_id)] += batch.quantity
         all_pairs = sorted(set(stock_by_pair.keys()) | set(store.consumption.keys()))
-        return (
-            fac_map,
-            stock_by_pair,
-            all_pairs,
-            store.as_of_date,
-            {k: list(v) for k, v in store.consumption.items()},
-            store.medicines,
-            store.scenario,
+        return ForecastInputSnapshot(
+            fac_map=fac_map,
+            stock_by_pair=stock_by_pair,
+            all_pairs=all_pairs,
+            as_of_date=store.as_of_date,
+            consumption_copy={k: list(v) for k, v in store.consumption.items()},
+            medicines_map=store.medicines,
+            scenario_id=store.scenario,
         )
 
 
@@ -236,6 +254,30 @@ def _summarize_forecast_risks(forecasts: list[ForecastItem]) -> dict[RiskLevel, 
         level: sum(1 for item in forecasts if item.risk_level == level)
         for level in ("critical", "high", "medium", "low")
     }
+
+
+def _evaluate_pair_forecast(
+    snap: ForecastInputSnapshot,
+    fac_id: str,
+    med_id: str,
+    window_days: int,
+    thresholds: RiskThresholds | None,
+    include_history: bool,
+) -> ForecastItem:
+    fac = snap.fac_map.get(fac_id)
+    med = snap.medicines_map.get(med_id)
+    return forecast_pair(
+        facility_id=fac_id,
+        facility_name=fac.name if fac else fac_id,
+        medicine_id=med_id,
+        medicine_name=med.name if med else med_id,
+        current_stock=snap.stock_by_pair.get((fac_id, med_id), 0),
+        history=snap.consumption_copy.get((fac_id, med_id), []),
+        as_of_date=snap.as_of_date,
+        window_days=window_days,
+        thresholds=thresholds,
+        include_history=include_history,
+    )
 
 
 def build_forecasts_for_store(
@@ -249,28 +291,17 @@ def build_forecasts_for_store(
     thresholds: RiskThresholds | None = None,
 ) -> ForecastResponse:
     """Compute urgency-sorted forecasts across all stocked pairs in an in-memory store."""
-    fac_map, stock_by_pair, all_pairs, batches_as_of, consumption_copy, medicines_map, scenario_id = (
-        _snapshot_forecast_inputs(store)
-    )
-
-    forecasts: list[ForecastItem] = []
-    for fac_id, med_id in _filter_forecast_pairs(all_pairs, facility_id, medicine_id):
-        fac = fac_map.get(fac_id)
-        med = medicines_map.get(med_id)
-        item = forecast_pair(
-            facility_id=fac_id,
-            facility_name=fac.name if fac else fac_id,
-            medicine_id=med_id,
-            medicine_name=med.name if med else med_id,
-            current_stock=stock_by_pair.get((fac_id, med_id), 0),
-            history=consumption_copy.get((fac_id, med_id), []),
-            as_of_date=batches_as_of,
-            window_days=window_days,
-            thresholds=thresholds,
-            include_history=include_history,
+    snap = _snapshot_forecast_inputs(store)
+    forecasts = [
+        _evaluate_pair_forecast(
+            snap, fac_id, med_id, window_days, thresholds, include_history
         )
-        if not risk_level or item.risk_level == risk_level:
-            forecasts.append(item)
+        for fac_id, med_id in _filter_forecast_pairs(
+            snap.all_pairs, facility_id, medicine_id
+        )
+    ]
+    if risk_level:
+        forecasts = [item for item in forecasts if item.risk_level == risk_level]
 
     forecasts.sort(
         key=lambda item: (
@@ -280,8 +311,8 @@ def build_forecasts_for_store(
         )
     )
     return ForecastResponse(
-        scenario=scenario_id,
-        as_of_date=batches_as_of.isoformat(),
+        scenario=snap.scenario_id,
+        as_of_date=snap.as_of_date.isoformat(),
         window_days=window_days,
         summary=_summarize_forecast_risks(forecasts),
         forecasts=forecasts,

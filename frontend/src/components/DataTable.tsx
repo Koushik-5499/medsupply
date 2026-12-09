@@ -4,12 +4,14 @@ import { SortAscIcon, SortDescIcon, SortNeutralIcon } from './Icons';
 
 export type SortDirection = 'asc' | 'desc';
 
+type SortScalar = string | number | null | undefined;
+
 export interface DataTableColumn<T> {
   key: string;
   header: string;
   render: (row: T) => ReactNode;
   sortable?: boolean;
-  sortValue?: (row: T) => string | number | null | undefined;
+  sortValue?: (row: T) => SortScalar;
   align?: 'left' | 'right';
   isRowHeader?: boolean;
 }
@@ -65,6 +67,21 @@ function compareValues(
     });
   }
   return direction === 'asc' ? cmp : -cmp;
+}
+
+function resolveAriaSort(
+  sortable: boolean | undefined,
+  isSorted: boolean,
+  direction: SortDirection
+): 'ascending' | 'descending' | 'none' | undefined {
+  if (!sortable) return undefined;
+  if (!isSorted) return 'none';
+  return direction === 'asc' ? 'ascending' : 'descending';
+}
+
+function renderSortIcon(isSorted: boolean, direction: SortDirection): ReactNode {
+  if (!isSorted) return <SortNeutralIcon />;
+  return direction === 'asc' ? <SortAscIcon /> : <SortDescIcon />;
 }
 
 export function DataTable<T>({
@@ -125,14 +142,8 @@ export function DataTable<T>({
           <tr>
             {columns.map((col) => {
               const isSorted = sortState?.key === col.key;
-              const ariaSort: 'ascending' | 'descending' | 'none' | undefined =
-                col.sortable
-                  ? isSorted
-                    ? sortState.direction === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : 'none'
-                  : undefined;
+              const direction = sortState?.direction ?? 'asc';
+              const ariaSort = resolveAriaSort(col.sortable, isSorted, direction);
 
               return (
                 <th
@@ -150,15 +161,7 @@ export function DataTable<T>({
                       onClick={() => handleSort(col.key)}
                     >
                       <span>{col.header}</span>
-                      {isSorted ? (
-                        sortState.direction === 'asc' ? (
-                          <SortAscIcon />
-                        ) : (
-                          <SortDescIcon />
-                        )
-                      ) : (
-                        <SortNeutralIcon />
-                      )}
+                      {renderSortIcon(isSorted, direction)}
                     </button>
                   ) : (
                     col.header

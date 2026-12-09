@@ -2,6 +2,8 @@ from app.models.common import ContractModel, ScenarioId
 
 
 class InventoryBatch(ContractModel):
+    """Single inventory lot with expiry horizon metadata."""
+
     batch_id: str
     quantity: int
     expiry_date: str
@@ -10,6 +12,8 @@ class InventoryBatch(ContractModel):
 
 
 class InventoryItem(ContractModel):
+    """Aggregated stock and FEFO batches for one facility-medicine pair."""
+
     facility_id: str
     facility_name: str
     medicine_id: str
@@ -24,6 +28,8 @@ class InventoryItem(ContractModel):
 
 
 class InventoryResponse(ContractModel):
+    """Response payload listing facility-medicine inventory items."""
+
     scenario: ScenarioId
     as_of_date: str
     count: int
@@ -31,6 +37,8 @@ class InventoryResponse(ContractModel):
 
 
 class UploadInventoryResponse(ContractModel):
+    """Summary returned after validating and ingesting an uploaded CSV dataset."""
+
     scenario: ScenarioId
     filename: str
     rows_processed: int

@@ -10,6 +10,8 @@ from app.models.common import FacilityType, ScenarioId
 
 @dataclass(slots=True)
 class FacilityRecord:
+    """Domain record describing a healthcare facility and storage capacity."""
+
     facility_id: str
     name: str
     facility_type: FacilityType
@@ -22,6 +24,8 @@ class FacilityRecord:
 
 @dataclass(slots=True)
 class MedicineRecord:
+    """Domain record describing a tracked medicine and cold-chain metadata."""
+
     medicine_id: str
     name: str
     generic_name: str
@@ -34,6 +38,8 @@ class MedicineRecord:
 
 @dataclass(slots=True)
 class BatchRecord:
+    """Batch-level stock record for FEFO expiry and transfer tracking."""
+
     facility_id: str
     medicine_id: str
     batch_id: str
@@ -44,6 +50,8 @@ class BatchRecord:
 
 @dataclass(slots=True)
 class ConsumptionRecord:
+    """Daily facility consumption observation used in EWMA forecasting."""
+
     date: date
     facility_id: str
     medicine_id: str
@@ -52,6 +60,8 @@ class ConsumptionRecord:
 
 @dataclass(slots=True)
 class ScenarioStore:
+    """Thread-safe in-memory state container for one active supply scenario."""
+
     scenario: ScenarioId
     as_of_date: date
     facilities: list[FacilityRecord]

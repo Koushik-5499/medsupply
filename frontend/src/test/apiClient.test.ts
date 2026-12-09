@@ -68,7 +68,7 @@ describe('MedSupplyApiClient (mock mode)', () => {
       scenario: 'extended',
       medicine_id: 'MED-06',
     });
-    expect(inv.items.length).toBe(3);
+    expect(inv.items).toHaveLength(3);
     expect(inv.items.every((i) => i.cold_chain_required)).toBe(true);
   });
 

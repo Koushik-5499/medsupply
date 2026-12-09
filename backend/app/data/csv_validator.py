@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Mapping
 from datetime import date
 
 from fastapi import status
@@ -62,6 +63,17 @@ def _csv_error(
     )
 
 
+def _check_upload_content_type(content_type: str | None) -> None:
+    if content_type is None:
+        return
+    mime_type = content_type.split(";", 1)[0].strip().lower()
+    if mime_type and mime_type not in ALLOWED_CSV_CONTENT_TYPES:
+        raise _csv_error(
+            f"Unsupported CSV content type '{mime_type}'.",
+            extra={"allowed_content_types": sorted(ALLOWED_CSV_CONTENT_TYPES)},
+        )
+
+
 def _validate_upload_file_meta(
     raw_bytes: bytes,
     filename: str,
@@ -74,13 +86,7 @@ def _validate_upload_file_meta(
             "Uploaded file must have a .csv file extension.",
             extra={"filename": clean_name},
         )
-    if content_type is not None:
-        mime_type = content_type.split(";", 1)[0].strip().lower()
-        if mime_type and mime_type not in ALLOWED_CSV_CONTENT_TYPES:
-            raise _csv_error(
-                f"Unsupported CSV content type '{mime_type}'.",
-                extra={"allowed_content_types": sorted(ALLOWED_CSV_CONTENT_TYPES)},
-            )
+    _check_upload_content_type(content_type)
     if not raw_bytes:
         raise _csv_error("Uploaded CSV file is empty.", missing_columns=[], row_errors=[])
     if len(raw_bytes) > max_upload_bytes:
@@ -148,16 +154,21 @@ def validate_upload_envelope(
     return reader
 
 
+def _is_negative_quantity_literal(col_name: str, raw_val: str) -> bool:
+    if col_name != "quantity":
+        return False
+    try:
+        return int(raw_val.strip()) < 0
+    except ValueError:
+        return False
+
+
 def _find_formula_injection_column(raw_cells: dict[str, str]) -> str | None:
     for col_name, raw_val in raw_cells.items():
         if not is_formula_injection(raw_val):
             continue
-        if col_name == "quantity":
-            try:
-                if int(raw_val.strip()) < 0:
-                    continue
-            except ValueError:
-                pass
+        if _is_negative_quantity_literal(col_name, raw_val):
+            continue
         return col_name
     return None
 
@@ -221,7 +232,7 @@ def _parse_batch_quantity(qty_raw: str, row_num: int) -> int | dict[str, str | i
 
 
 def _check_row_security_and_structure(
-    row_num: int, raw_row: dict[str | None, object]
+    row_num: int, raw_row: Mapping[str | None, object]
 ) -> tuple[dict[str, str] | None, dict[str, str | int] | None]:
     extra_cells = raw_row.get(None)
     if extra_cells:
@@ -251,7 +262,7 @@ def _check_row_security_and_structure(
 
 def _parse_single_upload_row(
     row_num: int,
-    raw_row: dict[str | None, object],
+    raw_row: Mapping[str | None, object],
     seen_batches: set[tuple[str, str, str]],
     reference_date: date,
 ) -> BatchRecord | dict[str, str | int]:
@@ -294,7 +305,7 @@ def _parse_single_upload_row(
     )
 
 
-def _row_has_data(raw_row: dict[str | None, object]) -> bool:
+def _row_has_data(raw_row: Mapping[str | None, object]) -> bool:
     if raw_row.get(None) is not None:
         return True
     return any(
@@ -302,6 +313,24 @@ def _row_has_data(raw_row: dict[str | None, object]) -> bool:
         for k, v in raw_row.items()
         if k is not None
     )
+
+
+def _record_parsed_batch(
+    parsed: BatchRecord | dict[str, str | int],
+    row_num: int,
+    metadata: SeededMetadataIndex,
+    batches: list[BatchRecord],
+    warnings: list[str],
+    row_errors: list[dict[str, str | int]],
+) -> None:
+    if isinstance(parsed, dict):
+        row_errors.append(parsed)
+        return
+    if parsed.facility_id not in metadata.facilities or parsed.medicine_id not in metadata.medicines:
+        warnings.append(
+            f"Row {row_num}: using fallback metadata for {parsed.facility_id}/{parsed.medicine_id}."
+        )
+    batches.append(parsed)
 
 
 def parse_uploaded_batches(
@@ -328,17 +357,9 @@ def parse_uploaded_batches(
         parsed = _parse_single_upload_row(
             row_num, raw_row, seen_batches, metadata.reference_date
         )
-        if isinstance(parsed, dict):
-            row_errors.append(parsed)
-            continue
-        if (
-            parsed.facility_id not in metadata.facilities
-            or parsed.medicine_id not in metadata.medicines
-        ):
-            warnings.append(
-                f"Row {row_num}: using fallback metadata for {parsed.facility_id}/{parsed.medicine_id}."
-            )
-        batches.append(parsed)
+        _record_parsed_batch(
+            parsed, row_num, metadata, batches, warnings, row_errors
+        )
 
     if row_errors:
         raise _csv_error(

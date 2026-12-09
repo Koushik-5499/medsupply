@@ -18,11 +18,15 @@ from app.models.common import (
 
 
 class ConsumptionPoint(ContractModel):
+    """Single day observation in a historical consumption series."""
+
     date: str
     units_consumed: int
 
 
 class ForecastItem(ContractModel):
+    """Projected stockout horizon and EWMA consumption metrics for a facility-medicine pair."""
+
     facility_id: str
     facility_name: str
     medicine_id: str
@@ -41,6 +45,8 @@ class ForecastItem(ContractModel):
 
 
 class ForecastResponse(ContractModel):
+    """Forecast endpoint response envelope."""
+
     scenario: ScenarioId
     as_of_date: str
     window_days: int
@@ -49,6 +55,8 @@ class ForecastResponse(ContractModel):
 
 
 class ExpiryRiskBatch(ContractModel):
+    """FEFO expiry risk simulation outcome for an individual inventory batch."""
+
     batch_id: str
     facility_id: str
     facility_name: str
@@ -66,12 +74,16 @@ class ExpiryRiskBatch(ContractModel):
 
 
 class ExpirySummary(ContractModel):
+    """Aggregated wastage impact across at-risk batches."""
+
     at_risk_batches: int
     total_units_likely_to_expire: int
     estimated_wastage_value_usd: float
 
 
 class ExpiryResponse(ContractModel):
+    """Expiry endpoint response envelope."""
+
     scenario: ScenarioId
     as_of_date: str
     horizon_days: int
@@ -80,6 +92,8 @@ class ExpiryResponse(ContractModel):
 
 
 class ConstraintCheck(ContractModel):
+    """Operational safety or logistics verification result attached to a transfer proposal."""
+
     id: str
     label: str
     detail: str
@@ -87,6 +101,8 @@ class ConstraintCheck(ContractModel):
 
 
 class DecisionAuditEntry(ContractModel):
+    """Immutable audit log entry recorded when approving or rejecting a transfer proposal."""
+
     proposal_id: str
     decision: DecisionAction
     decided_by: str
@@ -99,6 +115,8 @@ class DecisionAuditEntry(ContractModel):
 
 
 class RedistributionProposal(ContractModel):
+    """Constraint-checked donor-to-recipient transfer recommendation."""
+
     id: str
     from_facility: str
     from_facility_name: str
@@ -124,6 +142,8 @@ class RedistributionProposal(ContractModel):
 
 
 class RedistributionSummary(ContractModel):
+    """Aggregate counters and units saved across redistribution proposals."""
+
     total: int
     pending: int
     approved: int
@@ -133,6 +153,8 @@ class RedistributionSummary(ContractModel):
 
 
 class RedistributionResponse(ContractModel):
+    """Redistribution endpoint response envelope."""
+
     scenario: ScenarioId
     as_of_date: str
     summary: RedistributionSummary
@@ -150,6 +172,8 @@ def _strip_control_chars(value: str | None) -> str | None:
 
 
 class RedistributionDecisionRequest(ContractModel):
+    """Request body for recording an approve/reject redistribution decision."""
+
     decision: DecisionAction
     decided_by: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=400)
@@ -157,10 +181,13 @@ class RedistributionDecisionRequest(ContractModel):
     @field_validator("decided_by", "note")
     @classmethod
     def sanitize_decision_text(_cls, value: str | None) -> str | None:
+        """Strip unsafe ASCII control characters from audit text fields."""
         return _strip_control_chars(value)
 
 
 class RedistributionDecisionResponse(ContractModel):
+    """Confirmation payload returned after committing a redistribution decision."""
+
     id: str
     status: Literal["approved", "rejected"]
     decided_at: str
@@ -171,6 +198,8 @@ class RedistributionDecisionResponse(ContractModel):
 
 
 class ProcurementRecommendation(ContractModel):
+    """Lead-time aware supplier reorder recommendation for a facility-medicine pair."""
+
     id: str
     facility_id: str
     facility_name: str
@@ -192,6 +221,8 @@ class ProcurementRecommendation(ContractModel):
 
 
 class SkippedProcurement(ContractModel):
+    """Notice explaining a supplier order avoided by pending inbound transfers."""
+
     facility_id: str
     facility_name: str
     medicine_id: str
@@ -203,6 +234,8 @@ class SkippedProcurement(ContractModel):
 
 
 class ProcurementSummary(ContractModel):
+    """Aggregate reorder volumes, cost, and transfer-offset counts."""
+
     total_recommendations: int
     immediate_orders: int
     total_recommended_units: int
@@ -211,6 +244,8 @@ class ProcurementSummary(ContractModel):
 
 
 class ProcurementResponse(ContractModel):
+    """Procurement endpoint response envelope."""
+
     scenario: ScenarioId
     as_of_date: str
     summary: ProcurementSummary
@@ -219,6 +254,8 @@ class ProcurementResponse(ContractModel):
 
 
 class ExplainRequest(ContractModel):
+    """Request payload scoping an AI or rule-based supply-chain explanation."""
+
     scenario: ScenarioId | None = None
     context_type: ExplainContextType
     entity_id: str | None = Field(default=None, max_length=64)
@@ -230,10 +267,13 @@ class ExplainRequest(ContractModel):
     @field_validator("question")
     @classmethod
     def sanitize_question(_cls, value: str | None) -> str | None:
+        """Strip unsafe ASCII control characters from natural-language questions."""
         return _strip_control_chars(value)
 
 
 class AffectedFacility(ContractModel):
+    """Facility impacted by the explained supply-chain event."""
+
     facility_id: str
     facility_name: str
     role: str
@@ -241,6 +281,8 @@ class AffectedFacility(ContractModel):
 
 
 class RecommendedAction(ContractModel):
+    """Prioritized next operational step surfaced by the explanation."""
+
     action_type: Literal[
         "redistribution", "procurement", "expiry_mitigation", "monitoring"
     ]
@@ -251,6 +293,8 @@ class RecommendedAction(ContractModel):
 
 
 class ExplainFactor(ContractModel):
+    """Weighted quantitative driver underlying an explanation brief."""
+
     label: str
     value: str
     impact: FactorImpact
@@ -260,6 +304,8 @@ class ExplainFactor(ContractModel):
 
 
 class ExplainResponse(ContractModel):
+    """Structured explainable intelligence response returned by Gemini or rules."""
+
     summary: str
     why_it_happens: str
     affected_facilities: list[AffectedFacility]

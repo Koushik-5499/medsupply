@@ -31,6 +31,7 @@ async def get_expiry(
     settings: Settings = Depends(get_app_settings),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> ExpiryResponse:
+    """Return FEFO expiry risk simulations and wastage impact summaries."""
     store = repo.get_store(scenario)
     return build_expiry_for_store(
         store,

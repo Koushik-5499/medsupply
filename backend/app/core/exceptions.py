@@ -15,6 +15,11 @@ logger = logging.getLogger("medsupply")
 class AppError(Exception):
     """Domain error mapped directly to the API_CONTRACT.md error envelope."""
 
+    status_code: int
+    code: ApiErrorCode
+    message: str
+    details: dict[str, Any] | None
+
     def __init__(
         self,
         status_code: int,

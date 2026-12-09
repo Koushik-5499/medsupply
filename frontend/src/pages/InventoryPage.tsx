@@ -3,17 +3,18 @@ import { apiClient, useApiQuery } from '../api';
 import {
   DataTable,
   EmptyState,
-  ErrorState,
   PageErrorView,
   PageFrame,
-  RiskBadge,
   Skeleton,
-  type DataTableColumn,
 } from '../components';
 import { UploadIcon } from '../components/Icons';
 import { InventoryBatchDrawer } from '../components/inventory/InventoryBatchDrawer';
 import { InventoryFiltersBar } from '../components/inventory/InventoryFiltersBar';
 import { InventoryMatrixTable } from '../components/inventory/InventoryMatrixTable';
+import {
+  INVENTORY_FLAT_COLUMNS,
+  InventoryUploadAlerts,
+} from '../components/inventory/inventoryTableColumns';
 import {
   classifyMatrixCell,
   matchesCellSearch,
@@ -24,59 +25,6 @@ import {
 import { useAppState } from '../context/AppStateContext';
 import { fetchScenarioCoreBundle } from '../utils/supplyFormatting';
 import type { ForecastItem, RiskLevel, UploadInventoryResponse } from '../types';
-
-const FLAT_TABLE_COLUMNS: DataTableColumn<EnrichedCell>[] = [
-  {
-    key: 'medicine',
-    header: 'Medicine',
-    isRowHeader: true,
-    sortable: true,
-    sortValue: (c) => c.item.medicine_name,
-    render: (c) => (
-      <div>
-        <strong>{c.item.medicine_name}</strong>
-        <div className="matrix-med-sub">{c.item.generic_name}</div>
-      </div>
-    ),
-  },
-  {
-    key: 'facility',
-    header: 'Facility',
-    sortable: true,
-    sortValue: (c) => c.item.facility_name,
-    render: (c) => c.item.facility_name,
-  },
-  {
-    key: 'quantity',
-    header: 'Stock',
-    align: 'right',
-    sortable: true,
-    sortValue: (c) => c.item.total_quantity,
-    render: (c) => `${c.item.total_quantity} ${c.item.unit}`,
-  },
-  {
-    key: 'cover',
-    header: 'Days of Cover',
-    align: 'right',
-    sortable: true,
-    sortValue: (c) => c.daysOfCover,
-    render: (c) => (c.daysOfCover !== null ? `${c.daysOfCover} days` : 'No demand'),
-  },
-  {
-    key: 'earliestExpiry',
-    header: 'Earliest Expiry',
-    sortable: true,
-    sortValue: (c) => c.item.earliest_expiry_date,
-    render: (c) => c.item.earliest_expiry_date ?? 'N/A',
-  },
-  {
-    key: 'risk',
-    header: 'Risk',
-    sortable: true,
-    sortValue: (c) => c.riskLevel,
-    render: (c) => <RiskBadge level={c.riskLevel} />,
-  },
-];
 
 interface InventoryFilterState {
   scenario: string;
@@ -323,27 +271,14 @@ export function InventoryPage() {
         </div>
       }
     >
-      {uploadSuccess ? (
-        <div className="upload-banner" role="status">
-          <strong>{uploadSuccess.filename}</strong> uploaded successfully:{' '}
-          {uploadSuccess.rows_accepted} rows accepted across{' '}
-          {uploadSuccess.facilities_count} facilities and{' '}
-          {uploadSuccess.medicines_count} medicines ({uploadSuccess.total_units} total
-          units).
-        </div>
-      ) : null}
-
-      {uploadError ? (
-        <ErrorState
-          title="CSV upload failed"
-          message={uploadError}
-          onRetry={() => {
-            setUploadError(null);
-            fileInputRef.current?.click();
-          }}
-          retryLabel="Select another CSV"
-        />
-      ) : null}
+      <InventoryUploadAlerts
+        uploadSuccess={uploadSuccess}
+        uploadError={uploadError}
+        onRetryUpload={() => {
+          setUploadError(null);
+          fileInputRef.current?.click();
+        }}
+      />
 
       <InventoryFiltersBar
         facilities={data?.facilities.facilities ?? []}
@@ -360,11 +295,12 @@ export function InventoryPage() {
         onClearFilters={clearFilters}
       />
 
-      {!data ? (
+      {!data && (
         <div className="panel-card">
           <Skeleton lines={5} height="2.25rem" label="Loading inventory matrix" />
         </div>
-      ) : filteredCells.length === 0 ? (
+      )}
+      {data && filteredCells.length === 0 && (
         <EmptyState
           title="No inventory matches current filters"
           description="Try clearing the search query or widening the facility, medicine, or risk filters."
@@ -380,7 +316,8 @@ export function InventoryPage() {
             ) : undefined
           }
         />
-      ) : (
+      )}
+      {data && filteredCells.length > 0 && (
         <>
           <InventoryMatrixTable
             scenario={scenario}
@@ -407,7 +344,7 @@ export function InventoryPage() {
           <DataTable
             caption="Filtered Inventory Records"
             captionSubtitle={`${filteredCells.length} facility-medicine records matching current filters`}
-            columns={FLAT_TABLE_COLUMNS}
+            columns={INVENTORY_FLAT_COLUMNS}
             rows={filteredCells}
             getRowKey={(c) => `${c.item.facility_id}::${c.item.medicine_id}`}
             initialSort={{ key: 'cover', direction: 'asc' }}

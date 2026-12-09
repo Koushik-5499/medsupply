@@ -31,6 +31,35 @@ interface RedistributionBundle {
   forecast: ForecastResponse | null;
 }
 
+interface PendingAction {
+  proposal: RedistributionProposal;
+  decision: DecisionAction;
+}
+
+function resolveDialogCopy(pendingAction: PendingAction | null): {
+  title: string;
+  description: string;
+  confirmLabel: string;
+} {
+  if (!pendingAction) {
+    return { title: '', description: '', confirmLabel: 'Confirm rejection' };
+  }
+  const { proposal, decision } = pendingAction;
+  const routeText = `from ${proposal.from_facility_name} to ${proposal.to_facility_name}`;
+  if (decision === 'approve') {
+    return {
+      title: `Approve transfer ${proposal.id}`,
+      description: `Authorize moving ${proposal.quantity} units of ${proposal.medicine_name} ${routeText} (${proposal.transit_hours}h transit)? This updates simulated facility stock.`,
+      confirmLabel: 'Confirm approval',
+    };
+  }
+  return {
+    title: `Reject transfer ${proposal.id}`,
+    description: `Reject the proposed transfer of ${proposal.quantity} units of ${proposal.medicine_name} ${routeText}?`,
+    confirmLabel: 'Confirm rejection',
+  };
+}
+
 export function RedistributionPage() {
   const { scenario, userRole } = useAppState();
   const [statusFilter, setStatusFilter] = useState<'all' | ProposalStatus>('all');
@@ -207,7 +236,7 @@ export function RedistributionPage() {
         />
       </section>
 
-      {!data ? (
+      {!data && (
         <div className="panel-card">
           <Skeleton
             lines={5}
@@ -215,12 +244,14 @@ export function RedistributionPage() {
             label="Loading redistribution proposals"
           />
         </div>
-      ) : visibleProposals.length === 0 ? (
+      )}
+      {data && visibleProposals.length === 0 && (
         <EmptyState
           title="No transfer proposals in this filter"
           description="Try switching the status filter to view all redistribution proposals."
         />
-      ) : (
+      )}
+      {data && visibleProposals.length > 0 && (
         <div className="proposals-grid">
           {visibleProposals.map((proposal) => (
             <ProposalCard
@@ -244,30 +275,21 @@ export function RedistributionPage() {
         </div>
       )}
 
-      <ConfirmDialog
-        isOpen={Boolean(pendingAction)}
-        title={
-          pendingAction
-            ? `${pendingAction.decision === 'approve' ? 'Approve' : 'Reject'} transfer ${pendingAction.proposal.id}`
-            : ''
-        }
-        description={
-          pendingAction
-            ? pendingAction.decision === 'approve'
-              ? `Authorize moving ${pendingAction.proposal.quantity} units of ${pendingAction.proposal.medicine_name} from ${pendingAction.proposal.from_facility_name} to ${pendingAction.proposal.to_facility_name} (${pendingAction.proposal.transit_hours}h transit)? This updates simulated facility stock.`
-              : `Reject the proposed transfer of ${pendingAction.proposal.quantity} units of ${pendingAction.proposal.medicine_name} from ${pendingAction.proposal.from_facility_name} to ${pendingAction.proposal.to_facility_name}?`
-            : ''
-        }
-        confirmLabel={
-          pendingAction?.decision === 'approve'
-            ? 'Confirm approval'
-            : 'Confirm rejection'
-        }
-        variant={pendingAction?.decision === 'reject' ? 'danger' : 'primary'}
-        isSubmitting={isSubmitting}
-        onConfirm={handleConfirmDecision}
-        onCancel={() => setPendingAction(null)}
-      />
+      {(() => {
+        const dialogCopy = resolveDialogCopy(pendingAction);
+        return (
+          <ConfirmDialog
+            isOpen={Boolean(pendingAction)}
+            title={dialogCopy.title}
+            description={dialogCopy.description}
+            confirmLabel={dialogCopy.confirmLabel}
+            variant={pendingAction?.decision === 'reject' ? 'danger' : 'primary'}
+            isSubmitting={isSubmitting}
+            onConfirm={handleConfirmDecision}
+            onCancel={() => setPendingAction(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

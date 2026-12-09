@@ -69,6 +69,31 @@ def _index_pending_incoming(
     return incoming_by_pair, incoming_sources
 
 
+def _maybe_skipped_procurement(
+    fc: ForecastItem,
+    incoming_units: int,
+    sources_text: str,
+    reorder_point: int,
+) -> SkippedProcurement | None:
+    if incoming_units <= 0 or fc.current_stock >= reorder_point:
+        return None
+    return SkippedProcurement(
+        facility_id=fc.facility_id,
+        facility_name=fc.facility_name,
+        medicine_id=fc.medicine_id,
+        medicine_name=fc.medicine_name,
+        current_stock=fc.current_stock,
+        incoming_transfer_units=incoming_units,
+        reorder_point=reorder_point,
+        reason=(
+            f"Skipped supplier order: pending incoming transfer of "
+            f"{incoming_units} units ({sources_text}) raises effective "
+            f"stock to {fc.current_stock + incoming_units} units, above the "
+            f"{reorder_point}-unit reorder point."
+        ),
+    )
+
+
 def _evaluate_pair_procurement(
     fc: ForecastItem,
     med: MedicineRecord,
@@ -81,32 +106,13 @@ def _evaluate_pair_procurement(
 ) -> ProcurementRecommendation | SkippedProcurement | None:
     lead_time = max(1, med.lead_time_days)
     target_cover_days = lead_time + cfg.review_period_days
-    safety_stock_units = fc.avg_daily_consumption * cfg.safety_stock_days
-    reorder_point = math.ceil(fc.avg_daily_consumption * lead_time + safety_stock_units)
+    reorder_point = math.ceil(fc.avg_daily_consumption * (lead_time + cfg.safety_stock_days))
     effective_stock = fc.current_stock + incoming_units
 
     if effective_stock >= reorder_point:
-        if incoming_units > 0 and fc.current_stock < reorder_point:
-            return SkippedProcurement(
-                facility_id=fc.facility_id,
-                facility_name=fc.facility_name,
-                medicine_id=fc.medicine_id,
-                medicine_name=fc.medicine_name,
-                current_stock=fc.current_stock,
-                incoming_transfer_units=incoming_units,
-                reorder_point=reorder_point,
-                reason=(
-                    f"Skipped supplier order: pending incoming transfer of "
-                    f"{incoming_units} units ({sources_text}) raises effective "
-                    f"stock to {effective_stock} units, above the {reorder_point}-unit "
-                    f"reorder point."
-                ),
-            )
-        return None
+        return _maybe_skipped_procurement(fc, incoming_units, sources_text, reorder_point)
 
-    raw_recommended = (
-        fc.avg_daily_consumption * target_cover_days - fc.current_stock - incoming_units
-    )
+    raw_recommended = fc.avg_daily_consumption * target_cover_days - effective_stock
     recommended_qty = _round_up_to_pack(raw_recommended, cfg.pack_size)
     if recommended_qty <= 0:
         return None
@@ -232,6 +238,17 @@ def _finalize_procurement_response(
     )
 
 
+def _record_procurement_outcome(
+    outcome: ProcurementRecommendation | SkippedProcurement | None,
+    recommendations: list[ProcurementRecommendation],
+    skipped_recommendations: list[SkippedProcurement],
+) -> None:
+    if isinstance(outcome, ProcurementRecommendation):
+        recommendations.append(outcome)
+    elif isinstance(outcome, SkippedProcurement):
+        skipped_recommendations.append(outcome)
+
+
 def build_procurement_recommendations(
     store: ScenarioStore,
     *,
@@ -264,19 +281,19 @@ def build_procurement_recommendations(
         if med is None or not _pair_matches_procurement_filter(fc, facility_id, medicine_id):
             continue
         pair = (fc.facility_id, fc.medicine_id)
-        outcome = _evaluate_pair_procurement(
-            fc,
-            med,
-            incoming_units=incoming_by_pair.get(pair, 0),
-            sources_text=", ".join(incoming_sources[pair]),
-            as_of_date=as_of_date,
-            cfg=cfg,
-            urgency_filter=urgency,
+        _record_procurement_outcome(
+            _evaluate_pair_procurement(
+                fc,
+                med,
+                incoming_units=incoming_by_pair.get(pair, 0),
+                sources_text=", ".join(incoming_sources[pair]),
+                as_of_date=as_of_date,
+                cfg=cfg,
+                urgency_filter=urgency,
+            ),
+            recommendations,
+            skipped_recommendations,
         )
-        if isinstance(outcome, ProcurementRecommendation):
-            recommendations.append(outcome)
-        elif isinstance(outcome, SkippedProcurement):
-            skipped_recommendations.append(outcome)
 
     return _finalize_procurement_response(
         scenario_id, as_of_date, recommendations, skipped_recommendations

@@ -7,6 +7,7 @@ import {
   classifyFacilityStatus,
   createFacilityPopupElement,
   createMarkerBadgeElement,
+  FACILITY_STATUS_LABELS,
   type FacilityOverviewRow,
   type FacilitySupplyStatus,
 } from './facilityMapHelpers';
@@ -137,12 +138,7 @@ export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
         latLngs.push(pos);
 
         const shortCode = facility.facility_id.replace('FAC-', '');
-        const statusLabel =
-          status === 'shortage'
-            ? 'Shortage'
-            : status === 'surplus'
-              ? 'Surplus'
-              : 'Balanced';
+        const statusLabel = FACILITY_STATUS_LABELS[status];
 
         const icon = L.divIcon({
           className: '',

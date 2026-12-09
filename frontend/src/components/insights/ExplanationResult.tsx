@@ -79,33 +79,31 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
             Ranked Contributing Factors
           </h3>
           <ol className="factors-ranked-list">
-            {rankedFactors.map((factor, idx) => (
-              <li key={`${factor.label}-${idx}`} className="factor-row">
-                <div>
-                  <div className="factor-label">{factor.label}</div>
-                  <div className="factor-value">{factor.value}</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <RiskBadge
-                    level={
-                      factor.impact === 'negative'
-                        ? 'critical'
-                        : factor.impact === 'positive'
-                          ? 'low'
-                          : 'medium'
-                    }
-                    label={
-                      factor.impact === 'negative'
-                        ? 'Risk driver'
-                        : factor.impact === 'positive'
-                          ? 'Mitigating'
-                          : 'Neutral'
-                    }
-                  />
-                  <span className="mono-code">{Math.round(factor.weight * 100)}%</span>
-                </div>
-              </li>
-            ))}
+            {rankedFactors.map((factor, idx) => {
+              let impactLevel: 'critical' | 'low' | 'medium' = 'medium';
+              let impactLabel = 'Neutral';
+              if (factor.impact === 'negative') {
+                impactLevel = 'critical';
+                impactLabel = 'Risk driver';
+              } else if (factor.impact === 'positive') {
+                impactLevel = 'low';
+                impactLabel = 'Mitigating';
+              }
+              return (
+                <li key={`${factor.label}-${idx}`} className="factor-row">
+                  <div>
+                    <div className="factor-label">{factor.label}</div>
+                    <div className="factor-value">{factor.value}</div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <RiskBadge level={impactLevel} label={impactLabel} />
+                    <span className="mono-code">
+                      {Math.round(factor.weight * 100)}%
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         </section>
 
@@ -131,6 +129,12 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
         <div className="recommendations-grid">
           {explanation.recommended_actions.map((action, idx) => {
             const target = actionLink(action);
+            let priorityLevel: 'critical' | 'high' | 'medium' = 'medium';
+            if (action.priority === 'immediate') {
+              priorityLevel = 'critical';
+            } else if (action.priority === 'high') {
+              priorityLevel = 'high';
+            }
             return (
               <article key={`${action.title}-${idx}`} className="recommendation-card">
                 <div>
@@ -138,16 +142,7 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
                     <span className="recommendation-category">
                       {action.action_type.replaceAll('_', ' ')}
                     </span>
-                    <RiskBadge
-                      level={
-                        action.priority === 'immediate'
-                          ? 'critical'
-                          : action.priority === 'high'
-                            ? 'high'
-                            : 'medium'
-                      }
-                      label={action.priority}
-                    />
+                    <RiskBadge level={priorityLevel} label={action.priority} />
                   </div>
                   <h4 className="recommendation-title">{action.title}</h4>
                   <p className="recommendation-reason">{action.detail}</p>

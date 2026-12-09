@@ -36,6 +36,8 @@ class RedistributionConfig:
 
 @dataclass(frozen=True, slots=True)
 class CandidateTransfer:
+    """Scored feasible donor-to-recipient transfer candidate before commitment."""
+
     score: float
     donor_facility: FacilityRecord
     recipient_facility: FacilityRecord
@@ -54,6 +56,8 @@ class CandidateTransfer:
 
 @dataclass(slots=True)
 class MatchingWorkspace:
+    """Mutable working state tracking batch allocations and surplus across matching rounds."""
+
     as_of_date: date
     fac_map: dict[str, FacilityRecord]
     facilities_list: list[FacilityRecord]
@@ -314,7 +318,11 @@ def _index_expiry_and_batches(
         ws.expiring_units_by_batch[(eb.facility_id, eb.medicine_id, eb.batch_id)] = (
             eb.units_likely_to_expire
         )
+    _collect_active_batches(store, ws)
+    _compute_donor_balances(ws, near_expiry_by_pair, cfg)
 
+
+def _collect_active_batches(store: ScenarioStore, ws: MatchingWorkspace) -> None:
     for batch in store.batches:
         if batch.quantity <= 0 or (batch.expiry_date - store.as_of_date).days <= 0:
             continue
@@ -322,10 +330,15 @@ def _index_expiry_and_batches(
         ws.batches_by_pair[pair].append(batch)
         ws.pair_stock[pair] += batch.quantity
         ws.batch_remaining[(batch.facility_id, batch.medicine_id, batch.batch_id)] = batch.quantity
-
     for pair_batches in ws.batches_by_pair.values():
         pair_batches.sort(key=lambda b: (b.expiry_date, b.received_date, b.batch_id))
 
+
+def _compute_donor_balances(
+    ws: MatchingWorkspace,
+    near_expiry_by_pair: dict[tuple[str, str], list[ExpiryRiskBatch]],
+    cfg: RedistributionConfig,
+) -> None:
     for pair, stock in ws.pair_stock.items():
         fc = ws.fc_by_pair.get(pair)
         avg_daily = fc.avg_daily_consumption if fc else 0.0
@@ -370,22 +383,29 @@ def prepare_matching_workspace(
     return ws, active_forecasts.forecasts
 
 
+def _need_deficit_if_eligible(
+    fc: ForecastItem,
+    cfg: RedistributionConfig,
+    thresholds: RiskThresholds,
+) -> int:
+    if fc.avg_daily_consumption <= 0 or fc.days_to_stockout is None:
+        return 0
+    if fc.days_to_stockout > thresholds.medium_days:
+        return 0
+    return max(0, math.ceil(cfg.target_cover_days * fc.avg_daily_consumption) - fc.current_stock)
+
+
 def rank_shortage_recipients(
     forecasts: list[ForecastItem],
     cfg: RedistributionConfig,
     thresholds: RiskThresholds,
 ) -> list[tuple[ForecastItem, int]]:
     """Sort shortage pairs by earliest stockout horizon and deficit volume."""
-    recipients: list[tuple[ForecastItem, int]] = []
-    for fc in forecasts:
-        if fc.avg_daily_consumption <= 0 or fc.days_to_stockout is None:
-            continue
-        if fc.days_to_stockout > thresholds.medium_days:
-            continue
-        need = math.ceil(cfg.target_cover_days * fc.avg_daily_consumption) - fc.current_stock
-        if need > 0:
-            recipients.append((fc, need))
-
+    recipients = [
+        (fc, need)
+        for fc in forecasts
+        if (need := _need_deficit_if_eligible(fc, cfg, thresholds)) > 0
+    ]
     recipients.sort(
         key=lambda item: (
             item[0].days_to_stockout if item[0].days_to_stockout is not None else 9999.0,
@@ -406,17 +426,18 @@ def find_best_candidate(
     cfg: RedistributionConfig,
 ) -> CandidateTransfer | None:
     """Select the highest-scoring feasible donor batch transfer for a recipient need."""
-    candidates: list[CandidateTransfer] = []
-    for donor_fac in ws.facilities_list:
-        donor_pair = (donor_fac.facility_id, med.medicine_id)
-        if ws.donor_surplus.get(donor_pair, 0) <= 0:
-            continue
-        for batch in ws.batches_by_pair.get(donor_pair, []):
-            cand = _evaluate_candidate(
+    candidates = [
+        cand
+        for donor_fac in ws.facilities_list
+        if ws.donor_surplus.get((donor_fac.facility_id, med.medicine_id), 0) > 0
+        for batch in ws.batches_by_pair.get((donor_fac.facility_id, med.medicine_id), [])
+        if (
+            cand := _evaluate_candidate(
                 ws, donor_fac, rec_fac, med, batch, rec_days, remaining_need, cfg
             )
-            if cand is not None:
-                candidates.append(cand)
+        )
+        is not None
+    ]
     if not candidates:
         return None
     candidates.sort(

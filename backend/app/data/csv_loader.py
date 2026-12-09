@@ -47,25 +47,30 @@ def compute_road_km_and_hours(
     return (road_km, hours)
 
 
+def _resolve_pair_distance(
+    src: FacilityRecord,
+    dst: FacilityRecord,
+    known: dict[tuple[str, str], tuple[float, float]],
+) -> tuple[float, float]:
+    pair = (src.facility_id, dst.facility_id)
+    if pair in known:
+        return known[pair]
+    if src.facility_id == dst.facility_id:
+        return (0.0, 0.0)
+    return compute_road_km_and_hours(src.lat, src.lng, dst.lat, dst.lng)
+
+
 def build_distance_matrix(
     facilities: list[FacilityRecord],
     known_distances: dict[tuple[str, str], tuple[float, float]] | None = None,
 ) -> dict[tuple[str, str], tuple[float, float]]:
     """Build directional facility distances, reusing known pairs and haversine fallback."""
-    distances: dict[tuple[str, str], tuple[float, float]] = {}
     known = known_distances or {}
-    for src in facilities:
-        for dst in facilities:
-            pair = (src.facility_id, dst.facility_id)
-            if pair in known:
-                distances[pair] = known[pair]
-            elif src.facility_id == dst.facility_id:
-                distances[pair] = (0.0, 0.0)
-            else:
-                distances[pair] = compute_road_km_and_hours(
-                    src.lat, src.lng, dst.lat, dst.lng
-                )
-    return distances
+    return {
+        (src.facility_id, dst.facility_id): _resolve_pair_distance(src, dst, known)
+        for src in facilities
+        for dst in facilities
+    }
 
 
 def _load_csv_rows(path: Path) -> list[dict[str, str]]:

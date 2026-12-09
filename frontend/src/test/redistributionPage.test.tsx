@@ -39,7 +39,9 @@ describe('RedistributionPage', () => {
       .getByRole('heading', {
         name: /Facility B — District Health Hub → Facility A — Primary Health Clinic/i,
       })
-      .closest('article')!;
+      .closest('article');
+    expect(firstCard).not.toBeNull();
+    if (!firstCard) return;
 
     expect(within(firstCard).getByText('15 units')).toBeInTheDocument();
     expect(within(firstCard).getByText('1.5h (45.9 km)')).toBeInTheDocument();
@@ -70,7 +72,9 @@ describe('RedistributionPage', () => {
       .getByRole('heading', {
         name: /Facility B — District Health Hub → Facility A — Primary Health Clinic/i,
       })
-      .closest('article')!;
+      .closest('article');
+    expect(firstCard).not.toBeNull();
+    if (!firstCard) return;
 
     // Approve first proposal via ConfirmDialog
     fireEvent.click(within(firstCard).getByRole('button', { name: 'Approve' }));
@@ -95,7 +99,9 @@ describe('RedistributionPage', () => {
       .getByRole('heading', {
         name: /Facility C — Sub-District Clinic → Facility B — District Health Hub/i,
       })
-      .closest('article')!;
+      .closest('article');
+    expect(secondCard).not.toBeNull();
+    if (!secondCard) return;
 
     fireEvent.click(within(secondCard).getByRole('button', { name: 'Reject' }));
     const rejectDialog = screen.getByRole('dialog', {

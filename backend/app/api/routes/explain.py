@@ -24,6 +24,7 @@ async def explain_decision(
     settings: Settings = Depends(get_app_settings),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> ExplainResponse:
+    """Return a grounded AI or deterministic rule-based decision explanation."""
     store = repo.get_store(payload.scenario)
     return await generate_explanation(
         store,

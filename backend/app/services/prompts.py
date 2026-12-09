@@ -38,6 +38,8 @@ CRITICAL RULES — YOU MUST OBEY EVERY RULE:
 
 
 class GroundedFacilityFact(BaseModel):
+    """Facility metadata passed to the AI prompt builder."""
+
     facility_id: str
     name: str
     facility_type: str
@@ -45,6 +47,8 @@ class GroundedFacilityFact(BaseModel):
 
 
 class GroundedForecastFact(BaseModel):
+    """Forecast metric snapshot passed to the AI prompt builder."""
+
     facility_id: str
     facility_name: str
     medicine_id: str
@@ -62,6 +66,8 @@ class GroundedForecastFact(BaseModel):
 
 
 class GroundedExpiryFact(BaseModel):
+    """Expiry simulation record passed to the AI prompt builder."""
+
     batch_id: str
     facility_id: str
     facility_name: str
@@ -76,6 +82,8 @@ class GroundedExpiryFact(BaseModel):
 
 
 class GroundedProposalFact(BaseModel):
+    """Redistribution proposal record passed to the AI prompt builder."""
+
     id: str
     from_facility: str
     from_facility_name: str
@@ -94,6 +102,8 @@ class GroundedProposalFact(BaseModel):
 
 
 class GroundedProcurementFact(BaseModel):
+    """Procurement recommendation record passed to the AI prompt builder."""
+
     id: str
     facility_id: str
     facility_name: str
@@ -110,6 +120,8 @@ class GroundedProcurementFact(BaseModel):
 
 
 class GroundedSkippedProcurementFact(BaseModel):
+    """Skipped procurement record passed to the AI prompt builder."""
+
     facility_id: str
     medicine_id: str
     current_stock: int

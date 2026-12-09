@@ -4,12 +4,16 @@ from app.models.common import ContractModel, ScenarioId
 
 
 class AiProviderStatus(ContractModel):
+    """Runtime status of the configured Gemini AI explainer and fallback mode."""
+
     configured: bool
     model: str | None = None
     fallback_mode: Literal["rules"] = "rules"
 
 
 class HealthResponse(ContractModel):
+    """Health check response containing service, scenario, and AI provider metadata."""
+
     status: Literal["ok", "degraded"]
     service: str
     version: str

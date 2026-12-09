@@ -42,11 +42,13 @@ export function evaluateProposalConstraints(
   const transitDays = proposal.transit_hours / 24;
 
   // 1. Donor keeps safety stock (>= 21 days cover after transfer; if already approved, stock was already deducted)
-  const remainingDonorStock = donorForecast
-    ? proposal.status === 'approved'
-      ? donorForecast.current_stock
-      : Math.max(0, donorForecast.current_stock - proposal.quantity)
-    : 0;
+  let remainingDonorStock = 0;
+  if (donorForecast) {
+    remainingDonorStock =
+      proposal.status === 'approved'
+        ? donorForecast.current_stock
+        : Math.max(0, donorForecast.current_stock - proposal.quantity);
+  }
   const donorCoverAfter =
     donorForecast && donorForecast.avg_daily_consumption > 0
       ? Number((remainingDonorStock / donorForecast.avg_daily_consumption).toFixed(1))
@@ -125,17 +127,24 @@ export interface ProposalCardProps {
   onRequestDecision: (proposal: RedistributionProposal, action: DecisionAction) => void;
 }
 
+const PROPOSAL_STATUS_LABELS: Record<RedistributionProposal['status'], string> = {
+  pending: 'Pending authorised review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};
+
+function renderProposalStatusIcon(status: RedistributionProposal['status']) {
+  if (status === 'pending') return <MediumRiskIcon />;
+  if (status === 'approved') return <LowRiskIcon />;
+  return <CriticalRiskIcon />;
+}
+
 export function ProposalCard({
   proposal,
   constraints,
   onRequestDecision,
 }: ProposalCardProps) {
-  const statusText =
-    proposal.status === 'pending'
-      ? 'Pending authorised review'
-      : proposal.status === 'approved'
-        ? 'Approved'
-        : 'Rejected';
+  const statusText = PROPOSAL_STATUS_LABELS[proposal.status];
 
   return (
     <article
@@ -157,13 +166,7 @@ export function ProposalCard({
         <span
           className={`proposal-status-pill proposal-status-pill--${proposal.status}`}
         >
-          {proposal.status === 'pending' ? (
-            <MediumRiskIcon />
-          ) : proposal.status === 'approved' ? (
-            <LowRiskIcon />
-          ) : (
-            <CriticalRiskIcon />
-          )}
+          {renderProposalStatusIcon(proposal.status)}
           <span>{statusText}</span>
         </span>
       </div>

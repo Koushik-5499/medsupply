@@ -12,6 +12,7 @@ from app.data.records import BatchRecord, ScenarioStore
 from app.models.analytics import (
     DecisionAuditEntry,
     ExpiryResponse,
+    ForecastItem,
     ForecastResponse,
     RedistributionDecisionRequest,
     RedistributionDecisionResponse,
@@ -22,6 +23,7 @@ from app.models.analytics import (
 from app.models.common import ProposalStatus
 from app.services.forecasting import RiskThresholds
 from app.services.redistribution_matcher import (
+    MatchingWorkspace,
     RedistributionConfig,
     commit_proposal,
     find_best_candidate,
@@ -36,6 +38,32 @@ __all__ = [
     "ensure_proposals",
     "generate_redistribution_proposals",
 ]
+
+
+def _allocate_recipient_transfers(
+    ws: MatchingWorkspace,
+    rec_fc: ForecastItem,
+    initial_need: int,
+    cfg: RedistributionConfig,
+    proposals: list[RedistributionProposal],
+    created_at_iso: str,
+) -> None:
+    med = ws.medicines_map.get(rec_fc.medicine_id)
+    rec_fac = ws.fac_map.get(rec_fc.facility_id)
+    if med is None or rec_fac is None or rec_fc.days_to_stockout is None:
+        return
+
+    remaining_need = initial_need
+    while remaining_need > 0:
+        best = find_best_candidate(
+            ws, rec_fac, med, rec_fc.days_to_stockout, remaining_need, cfg
+        )
+        if best is None:
+            break
+        remaining_need -= best.quantity
+        proposals.append(
+            commit_proposal(ws, best, med, len(proposals) + 1, cfg, created_at_iso)
+        )
 
 
 def generate_redistribution_proposals(
@@ -58,22 +86,9 @@ def generate_redistribution_proposals(
         created_at_iso = f"{ws.as_of_date.isoformat()}T08:00:00Z"
 
         for rec_fc, initial_need in recipients:
-            med = ws.medicines_map.get(rec_fc.medicine_id)
-            rec_fac = ws.fac_map.get(rec_fc.facility_id)
-            if med is None or rec_fac is None or rec_fc.days_to_stockout is None:
-                continue
-
-            remaining_need = initial_need
-            while remaining_need > 0:
-                best = find_best_candidate(
-                    ws, rec_fac, med, rec_fc.days_to_stockout, remaining_need, cfg
-                )
-                if best is None:
-                    break
-                remaining_need -= best.quantity
-                proposals.append(
-                    commit_proposal(ws, best, med, len(proposals) + 1, cfg, created_at_iso)
-                )
+            _allocate_recipient_transfers(
+                ws, rec_fc, initial_need, cfg, proposals, created_at_iso
+            )
 
         proposals.sort(key=lambda p: (-p.priority_score, -p.expiry_benefit, p.id))
         return proposals

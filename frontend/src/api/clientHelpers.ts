@@ -46,6 +46,14 @@ export function resolveUseMock(): boolean {
   return String(flag ?? 'false').toLowerCase() === 'true';
 }
 
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export function resolveBaseUrl(): string {
   const raw = import.meta.env.VITE_API_BASE_URL;
   if (raw === undefined) {
@@ -55,7 +63,7 @@ export function resolveBaseUrl(): string {
   if (normalized === '' || normalized === '/' || normalized === 'same-origin') {
     return '';
   }
-  return normalized.replace(/\/+$/, '');
+  return trimTrailingSlashes(normalized);
 }
 
 export function resolveApiKey(): string {

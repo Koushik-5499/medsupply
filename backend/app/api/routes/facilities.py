@@ -21,4 +21,5 @@ async def get_facilities(
     repo: InMemorySupplyRepository = Depends(get_repository),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> FacilitiesResponse:
+    """Return network facilities enriched with stock totals, critical counts, and distances."""
     return list_facilities(repo=repo, scenario=scenario, thresholds=thresholds)

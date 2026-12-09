@@ -72,7 +72,9 @@ describe('InventoryPage', () => {
     const batchHeading = screen.getByRole('heading', {
       name: /Medicine X — Facility B — District Health Hub/i,
     });
-    const batchPanel = batchHeading.closest('section')!;
+    const batchPanel = batchHeading.closest('section');
+    expect(batchPanel).not.toBeNull();
+    if (!batchPanel) return;
     expect(within(batchPanel).getByText('BAT-BX-01')).toBeInTheDocument();
     expect(within(batchPanel).getByText('2026-12-22')).toBeInTheDocument();
     expect(within(batchPanel).getByText('BAT-BX-02')).toBeInTheDocument();

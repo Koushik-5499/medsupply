@@ -2,7 +2,73 @@ import { apiClient, useApiQuery, type ClientUserRole } from '../api';
 import { ErrorState, RiskBadge, Skeleton, StatCard } from '../components';
 import { AiInsightsIcon, LowRiskIcon, SettingsIcon } from '../components/Icons';
 import { useAppState } from '../context/AppStateContext';
-import type { HealthResponse } from '../types';
+import type { HealthResponse, ScenarioId } from '../types';
+
+const SCENARIO_LABELS: Record<ScenarioId, string> = {
+  challenge: 'Challenge',
+  extended: 'Extended',
+  uploaded: 'Uploaded',
+};
+
+interface SettingsStatusCardsProps {
+  scenario: ScenarioId;
+  userRole: ClientUserRole;
+  isMock: boolean;
+  data: HealthResponse | null;
+  isLoading: boolean;
+}
+
+function SettingsStatusCards({
+  scenario,
+  userRole,
+  isMock,
+  data,
+  isLoading,
+}: SettingsStatusCardsProps) {
+  const aiConfigured = Boolean(data?.ai_provider.configured);
+  const scenarioValue = SCENARIO_LABELS[scenario];
+
+  return (
+    <section className="stats-grid" aria-label="Runtime configuration status">
+      <StatCard
+        title="API Data Source"
+        value={isMock ? 'Mock Fixtures' : 'Live FastAPI'}
+        subtitle={
+          isMock
+            ? 'Offline browser mock store'
+            : apiClient.getBaseUrl() || 'Same-origin (/api)'
+        }
+        icon={<SettingsIcon />}
+        accent={isMock ? 'medium' : 'low'}
+        loading={false}
+      />
+      <StatCard
+        title="Active Scenario"
+        value={scenarioValue}
+        subtitle={data ? `As of ${data.as_of_date}` : 'Simulated healthcare dataset'}
+        icon={<LowRiskIcon />}
+        accent="brand"
+        loading={isLoading && !data}
+      />
+      <StatCard
+        title="Gemini AI Status"
+        value={aiConfigured ? 'Configured' : 'Rules Fallback'}
+        subtitle={data?.ai_provider.model ?? 'Deterministic explainer'}
+        icon={<AiInsightsIcon />}
+        accent={aiConfigured ? 'low' : 'medium'}
+        loading={isLoading && !data}
+      />
+      <StatCard
+        title="Active Role"
+        value={userRole === 'pharmacist' ? 'Pharmacist' : 'Viewer'}
+        subtitle="Sent via X-Role header"
+        icon={<SettingsIcon />}
+        accent={userRole === 'pharmacist' ? 'low' : 'medium'}
+        loading={false}
+      />
+    </section>
+  );
+}
 
 export function SettingsPage() {
   const { scenario, theme, userRole, setUserRole } = useAppState();
@@ -27,50 +93,13 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <section className="stats-grid" aria-label="Runtime configuration status">
-        <StatCard
-          title="API Data Source"
-          value={isMock ? 'Mock Fixtures' : 'Live FastAPI'}
-          subtitle={
-            isMock
-              ? 'Offline browser mock store'
-              : apiClient.getBaseUrl() || 'Same-origin (/api)'
-          }
-          icon={<SettingsIcon />}
-          accent={isMock ? 'medium' : 'low'}
-          loading={false}
-        />
-        <StatCard
-          title="Active Scenario"
-          value={
-            scenario === 'challenge'
-              ? 'Challenge'
-              : scenario === 'extended'
-                ? 'Extended'
-                : 'Uploaded'
-          }
-          subtitle={data ? `As of ${data.as_of_date}` : 'Simulated healthcare dataset'}
-          icon={<LowRiskIcon />}
-          accent="brand"
-          loading={isLoading && !data}
-        />
-        <StatCard
-          title="Gemini AI Status"
-          value={data?.ai_provider.configured ? 'Configured' : 'Rules Fallback'}
-          subtitle={data?.ai_provider.model ?? 'Deterministic explainer'}
-          icon={<AiInsightsIcon />}
-          accent={data?.ai_provider.configured ? 'low' : 'medium'}
-          loading={isLoading && !data}
-        />
-        <StatCard
-          title="Active Role"
-          value={userRole === 'pharmacist' ? 'Pharmacist' : 'Viewer'}
-          subtitle="Sent via X-Role header"
-          icon={<SettingsIcon />}
-          accent={userRole === 'pharmacist' ? 'low' : 'medium'}
-          loading={false}
-        />
-      </section>
+      <SettingsStatusCards
+        scenario={scenario}
+        userRole={userRole}
+        isMock={isMock}
+        data={data}
+        isLoading={isLoading}
+      />
 
       {error ? (
         <ErrorState

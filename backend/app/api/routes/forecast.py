@@ -25,6 +25,7 @@ async def get_forecast(
     repo: InMemorySupplyRepository = Depends(get_repository),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> ForecastResponse:
+    """Return urgency-sorted stockout horizon predictions per facility and medicine."""
     store = repo.get_store(scenario)
     return build_forecasts_for_store(
         store,

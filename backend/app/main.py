@@ -104,6 +104,20 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     return app
 
 
+def _resolve_spa_file(resolved_root: Path, index_file: Path, full_path: str) -> Path:
+    if full_path == "api" or full_path.startswith("api/"):
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="RESOURCE_NOT_FOUND",
+            message="Requested API endpoint was not found.",
+        )
+    if full_path:
+        candidate = (resolved_root / full_path).resolve()
+        if candidate.is_relative_to(resolved_root) and candidate.is_file():
+            return candidate
+    return index_file
+
+
 def _mount_spa_frontend(app: FastAPI, dist_dir: Path) -> None:
     """Serve built Vite SPA assets and client-side routes for single-origin hosting."""
     resolved_root = dist_dir.resolve()
@@ -115,17 +129,7 @@ def _mount_spa_frontend(app: FastAPI, dist_dir: Path) -> None:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str) -> FileResponse:
-        if full_path == "api" or full_path.startswith("api/"):
-            raise AppError(
-                status_code=status.HTTP_404_NOT_FOUND,
-                code="RESOURCE_NOT_FOUND",
-                message="Requested API endpoint was not found.",
-            )
-        if full_path:
-            candidate = (resolved_root / full_path).resolve()
-            if candidate.is_relative_to(resolved_root) and candidate.is_file():
-                return FileResponse(candidate)
-        return FileResponse(index_file)
+        return FileResponse(_resolve_spa_file(resolved_root, index_file, full_path))
 
 
 app = create_app()

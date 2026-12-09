@@ -35,11 +35,15 @@ class ContractModel(BaseModel):
 
 
 class ErrorDetail(ContractModel):
+    """Structured error body conforming to API_CONTRACT.md."""
+
     code: ApiErrorCode
     message: str
     details: dict[str, Any] | None = None
 
 
 class ApiErrorEnvelope(ContractModel):
+    """Top-level API error envelope wrapper."""
+
     error: ErrorDetail
 

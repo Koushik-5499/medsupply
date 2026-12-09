@@ -24,6 +24,7 @@ async def get_procurement(
     repo: InMemorySupplyRepository = Depends(get_repository),
     thresholds: RiskThresholds = Depends(get_risk_thresholds),
 ) -> ProcurementResponse:
+    """Return lead-time aware procurement recommendations and transfer-skipped orders."""
     store = repo.get_store(scenario)
     return build_procurement_recommendations(
         store,

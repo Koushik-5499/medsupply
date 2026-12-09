@@ -2,7 +2,13 @@ from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
 
-from app.data.records import BatchRecord, ScenarioStore, group_batches_by_pair
+from app.data.records import (
+    BatchRecord,
+    FacilityRecord,
+    MedicineRecord,
+    ScenarioStore,
+    group_batches_by_pair,
+)
 from app.models.analytics import (
     ExpiryResponse,
     ExpiryRiskBatch,
@@ -58,6 +64,29 @@ def suggest_expiry_action(
     )
 
 
+def _compute_batch_expiry_usage(
+    quantity: int,
+    days_to_expiry: int,
+    avg_daily_consumption: float,
+    cumulative_consumed_prior: int,
+) -> tuple[int, int, int]:
+    if days_to_expiry <= 0:
+        return 0, quantity, cumulative_consumed_prior
+    total_demand_by_exp = max(0.0, days_to_expiry * avg_daily_consumption)
+    remaining_demand = max(0.0, total_demand_by_exp - cumulative_consumed_prior)
+    projected_used = min(quantity, round(remaining_demand))
+    likely_expire = max(0, quantity - projected_used)
+    return projected_used, likely_expire, cumulative_consumed_prior + projected_used
+
+
+def _classify_expiry_risk(days_to_expiry: int) -> RiskLevel:
+    if days_to_expiry <= 7:
+        return "critical"
+    if days_to_expiry <= 15:
+        return "high"
+    return "medium"
+
+
 def simulate_fefo_expiry_for_pair(
     *,
     facility_id: str,
@@ -82,53 +111,39 @@ def simulate_fefo_expiry_for_pair(
     for batch in sorted_batches:
         if batch.quantity <= 0:
             continue
-
         days_to_expiry = (batch.expiry_date - as_of_date).days
-        if days_to_expiry <= 0:
-            projected_used = 0
-            likely_expire = batch.quantity
-        else:
-            total_demand_by_exp = max(0.0, days_to_expiry * avg_daily_consumption)
-            remaining_demand = max(0.0, total_demand_by_exp - cumulative_consumed_prior)
-            projected_used = min(batch.quantity, round(remaining_demand))
-            likely_expire = max(0, batch.quantity - projected_used)
-            cumulative_consumed_prior += projected_used
+        projected_used, likely_expire, cumulative_consumed_prior = _compute_batch_expiry_usage(
+            batch.quantity, days_to_expiry, avg_daily_consumption, cumulative_consumed_prior
+        )
+        if days_to_expiry > horizon_days or (likely_expire == 0 and days_to_expiry > 14):
+            continue
 
-        if days_to_expiry <= horizon_days and (likely_expire > 0 or days_to_expiry <= 14):
-            if days_to_expiry <= 7:
-                risk: RiskLevel = "critical"
-            elif days_to_expiry <= 15:
-                risk = "high"
-            else:
-                risk = "medium"
-
-            action = suggest_expiry_action(
+        action = suggest_expiry_action(
+            quantity=batch.quantity,
+            units_likely_to_expire=likely_expire,
+            days_to_expiry=days_to_expiry,
+            expiry_date=batch.expiry_date,
+            avg_daily_consumption=avg_daily_consumption,
+            shortage_recipient=shortage_recipient,
+        )
+        flagged.append(
+            ExpiryRiskBatch(
+                batch_id=batch.batch_id,
+                facility_id=facility_id,
+                facility_name=facility_name,
+                medicine_id=medicine_id,
+                medicine_name=medicine_name,
                 quantity=batch.quantity,
-                units_likely_to_expire=likely_expire,
+                expiry_date=batch.expiry_date.isoformat(),
                 days_to_expiry=days_to_expiry,
-                expiry_date=batch.expiry_date,
-                avg_daily_consumption=avg_daily_consumption,
-                shortage_recipient=shortage_recipient,
+                avg_daily_consumption=round(avg_daily_consumption, 2),
+                projected_usage_before_expiry=projected_used,
+                units_likely_to_expire=likely_expire,
+                risk_level=_classify_expiry_risk(days_to_expiry),
+                estimated_wastage_value_usd=round(likely_expire * unit_cost_usd, 2),
+                suggested_action=action,
             )
-
-            flagged.append(
-                ExpiryRiskBatch(
-                    batch_id=batch.batch_id,
-                    facility_id=facility_id,
-                    facility_name=facility_name,
-                    medicine_id=medicine_id,
-                    medicine_name=medicine_name,
-                    quantity=batch.quantity,
-                    expiry_date=batch.expiry_date.isoformat(),
-                    days_to_expiry=days_to_expiry,
-                    avg_daily_consumption=round(avg_daily_consumption, 2),
-                    projected_usage_before_expiry=projected_used,
-                    units_likely_to_expire=likely_expire,
-                    risk_level=risk,
-                    estimated_wastage_value_usd=round(likely_expire * unit_cost_usd, 2),
-                    suggested_action=action,
-                )
-            )
+        )
 
     return flagged
 
@@ -189,18 +204,18 @@ def _build_pair_expiry_batches(
     fac_id: str,
     med_id: str,
     pair_batches: list[BatchRecord],
-    fac: object,
-    med: object,
+    fac: FacilityRecord | None,
+    med: MedicineRecord | None,
     matched_forecast: ForecastItem | None,
     cold_chain_by_fac: dict[str, bool],
     forecasts_by_med: dict[str, list[ForecastItem]],
     as_of_date: date,
     horizon_days: int,
 ) -> list[ExpiryRiskBatch]:
-    fac_name = fac.name if hasattr(fac, "name") else fac_id
-    med_name = med.name if hasattr(med, "name") else med_id
-    unit_cost = med.unit_cost_usd if hasattr(med, "unit_cost_usd") else 1.0
-    cold_req = med.cold_chain_required if hasattr(med, "cold_chain_required") else False
+    fac_name = fac.name if fac else fac_id
+    med_name = med.name if med else med_id
+    unit_cost = med.unit_cost_usd if med else 1.0
+    cold_req = med.cold_chain_required if med else False
     return simulate_fefo_expiry_for_pair(
         facility_id=fac_id,
         facility_name=fac_name,

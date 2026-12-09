@@ -171,12 +171,19 @@ function buildPairForecastExplanation(
       ? `${targetForecast.days_to_stockout} days`
       : 'unlimited cover';
 
+  const depletionClause = targetForecast.predicted_stockout_date
+    ? ` until projected depletion on ${targetForecast.predicted_stockout_date}`
+    : '';
   const whyParts = [
-    `${targetForecast.facility_name} currently stocks ${targetForecast.current_stock} units of ${targetForecast.medicine_name} against an average demand of ${targetForecast.avg_daily_consumption} units/day (${targetForecast.consumption_trend} trend, trailing 14d avg ${targetForecast.recent_14d_avg}/day), yielding ${coverLabel}${targetForecast.predicted_stockout_date ? ` until projected depletion on ${targetForecast.predicted_stockout_date}` : ''}.`,
+    `${targetForecast.facility_name} currently stocks ${targetForecast.current_stock} units of ${targetForecast.medicine_name} against an average demand of ${targetForecast.avg_daily_consumption} units/day (${targetForecast.consumption_trend} trend, trailing 14d avg ${targetForecast.recent_14d_avg}/day), yielding ${coverLabel}${depletionClause}.`,
   ];
   if (matchingProposal) {
+    const rescueClause =
+      matchingProposal.expiry_benefit > 0
+        ? `, rescuing ${matchingProposal.expiry_benefit} expiring units`
+        : '';
     whyParts.push(
-      `Meanwhile, ${matchingProposal.from_facility_name} has surplus capacity and can transfer ${matchingProposal.quantity} units in ${matchingProposal.transit_hours}h${matchingProposal.expiry_benefit > 0 ? `, rescuing ${matchingProposal.expiry_benefit} expiring units` : ''}.`
+      `Meanwhile, ${matchingProposal.from_facility_name} has surplus capacity and can transfer ${matchingProposal.quantity} units in ${matchingProposal.transit_hours}h${rescueClause}.`
     );
   } else if (matchingExpiry) {
     whyParts.push(
@@ -186,6 +193,8 @@ function buildPairForecastExplanation(
   if (request.question && request.question.trim().length > 0) {
     whyParts.push(`Query context: "${request.question.trim()}".`);
   }
+
+  const expiryFallbackImpact = expiryUnits > 0 ? 'negative' : 'positive';
 
   return {
     summary: `${targetForecast.facility_name} holds ${targetForecast.current_stock} units of ${targetForecast.medicine_name} (${coverLabel} at ${targetForecast.avg_daily_consumption}/day, ${targetForecast.risk_level} risk).`,
@@ -225,11 +234,7 @@ function buildPairForecastExplanation(
         value: matchingProposal
           ? `${matchingProposal.quantity} units transferable in ${matchingProposal.transit_hours}h`
           : `${expiryUnits} units at 30d expiry risk`,
-        impact: matchingProposal
-          ? 'positive'
-          : expiryUnits > 0
-            ? 'negative'
-            : 'positive',
+        impact: matchingProposal ? 'positive' : expiryFallbackImpact,
         weight: 0.25,
       },
     ],

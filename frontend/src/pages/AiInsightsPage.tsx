@@ -218,19 +218,22 @@ export function AiInsightsPage() {
         )}
       </section>
 
-      {explainError ? (
+      {explainError && (
         <ErrorState
           title="Could not generate explanation"
           message={explainError}
           onRetry={handleExplain}
         />
-      ) : isExplaining ? (
+      )}
+      {!explainError && isExplaining && (
         <div className="panel-card">
           <Skeleton lines={5} height="2rem" label="Generating explanation" />
         </div>
-      ) : explanation ? (
+      )}
+      {!explainError && !isExplaining && explanation && (
         <ExplanationResult explanation={explanation} />
-      ) : (
+      )}
+      {!explainError && !isExplaining && !explanation && (
         <EmptyState
           title="Ready to explain supply decisions"
           description="Select a facility and medicine above, then press Explain to inspect root causes, affected facilities, ranked factors, and next actions."

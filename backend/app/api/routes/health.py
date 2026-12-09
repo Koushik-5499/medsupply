@@ -18,4 +18,5 @@ async def get_health(
     repo: InMemorySupplyRepository = Depends(get_repository),
     settings: Settings = Depends(get_app_settings),
 ) -> HealthResponse:
+    """Return service readiness, active scenario metadata, and AI provider status."""
     return build_health_response(repo=repo, settings=settings)

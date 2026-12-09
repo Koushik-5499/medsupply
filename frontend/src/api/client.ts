@@ -29,6 +29,7 @@ import {
   resolveUseMock,
   resolveUserRole,
   sleep,
+  trimTrailingSlashes,
   type ApiClientConfig,
   type ClientUserRole,
   type RequestOptions,
@@ -62,7 +63,7 @@ export class MedSupplyApiClient {
 
   constructor(config: ApiClientConfig = {}) {
     this.useMock = config.useMock ?? resolveUseMock();
-    this.baseUrl = (config.baseUrl ?? resolveBaseUrl()).replace(/\/+$/, '');
+    this.baseUrl = trimTrailingSlashes(config.baseUrl ?? resolveBaseUrl());
     this.apiKey = (config.apiKey ?? resolveApiKey()).trim();
     this.userRole = config.userRole ?? resolveUserRole();
     this.retries = config.retries ?? 2;

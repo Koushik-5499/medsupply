@@ -109,7 +109,11 @@ export function mockGetForecast(params?: ForecastQueryParams): ForecastResponse 
     forecasts = forecasts.filter((f) => f.risk_level === params.risk_level);
   }
   if (!params?.include_history) {
-    forecasts = forecasts.map(({ history: _ignored, ...rest }) => rest);
+    forecasts = forecasts.map((item) => {
+      const nextItem = { ...item };
+      delete nextItem.history;
+      return nextItem;
+    });
   }
 
   return {

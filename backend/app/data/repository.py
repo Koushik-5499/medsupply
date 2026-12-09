@@ -1,7 +1,6 @@
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
 
 from fastapi import status
 
@@ -47,30 +46,35 @@ class InMemorySupplyRepository:
 
     def reload_seeded(self) -> None:
         """Load challenge and extended CSV scenarios cleanly into memory."""
+        seeded_scenarios: tuple[ScenarioId, ...] = ("challenge", "extended")
+        fallback_scenario: ScenarioId = "challenge"
         with self._lock:
             self._stores.clear()
-            for scenario_name in ("challenge", "extended"):
-                sid = cast(ScenarioId, scenario_name)
-                scenario_dir = self._sample_data_dir / scenario_name
+            for sid in seeded_scenarios:
+                scenario_dir = self._sample_data_dir / sid
                 if scenario_dir.exists():
                     self._stores[sid] = load_scenario_dir(sid, scenario_dir)
-            self._active_scenario = (
-                self._default_scenario
-                if self._default_scenario in self._stores
-                else next(iter(self._stores), "challenge")
-            )
+            if self._default_scenario in self._stores:
+                self._active_scenario = self._default_scenario
+            elif self._stores:
+                self._active_scenario = next(iter(self._stores))
+            else:
+                self._active_scenario = fallback_scenario
 
     @property
     def active_scenario(self) -> ScenarioId:
+        """Return the identifier of the currently active scenario."""
         with self._lock:
             return self._active_scenario
 
     def available_scenarios(self) -> list[ScenarioId]:
+        """Return ordered identifiers of all currently loaded scenarios."""
         order: tuple[ScenarioId, ...] = ("challenge", "extended", "uploaded")
         with self._lock:
             return [s for s in order if s in self._stores]
 
     def get_store(self, scenario: ScenarioId | None = None) -> ScenarioStore:
+        """Return the ScenarioStore for the given scenario or raise AppError if unloaded."""
         with self._lock:
             target = scenario or self._active_scenario
             store = self._stores.get(target)
@@ -88,27 +92,40 @@ class InMemorySupplyRepository:
                 )
             return store
 
+    @staticmethod
+    def _merge_store_metadata(
+        seeded: ScenarioStore,
+        facilities: dict[str, FacilityRecord],
+        medicines: dict[str, MedicineRecord],
+        consumption: dict[tuple[str, str], list[ConsumptionRecord]],
+        distances: dict[tuple[str, str], tuple[float, float]],
+    ) -> None:
+        for fac in seeded.facilities:
+            facilities.setdefault(fac.facility_id, fac)
+        for med_id, med in seeded.medicines.items():
+            medicines.setdefault(med_id, med)
+        for key, cons in seeded.consumption.items():
+            consumption.setdefault(key, list(cons))
+        for pair, dist in seeded.distances.items():
+            distances.setdefault(pair, dist)
+
     def _collect_seeded_metadata(self) -> SeededMetadataIndex:
         facilities: dict[str, FacilityRecord] = {}
         medicines: dict[str, MedicineRecord] = {}
         consumption: dict[tuple[str, str], list[ConsumptionRecord]] = {}
         distances: dict[tuple[str, str], tuple[float, float]] = {}
         reference_date = DEFAULT_AS_OF_DATE
+        seeded_scenarios: tuple[ScenarioId, ...] = ("challenge", "extended")
 
         with self._lock:
-            for seeded_id in ("challenge", "extended"):
-                seeded = self._stores.get(cast(ScenarioId, seeded_id))
+            for sid in seeded_scenarios:
+                seeded = self._stores.get(sid)
                 if not seeded:
                     continue
                 reference_date = seeded.as_of_date
-                for fac in seeded.facilities:
-                    facilities.setdefault(fac.facility_id, fac)
-                for med_id, med in seeded.medicines.items():
-                    medicines.setdefault(med_id, med)
-                for key, cons in seeded.consumption.items():
-                    consumption.setdefault(key, list(cons))
-                for pair, dist in seeded.distances.items():
-                    distances.setdefault(pair, dist)
+                self._merge_store_metadata(
+                    seeded, facilities, medicines, consumption, distances
+                )
 
         return SeededMetadataIndex(
             facilities=facilities,
