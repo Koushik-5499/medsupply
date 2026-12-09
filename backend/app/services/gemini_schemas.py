@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Self
@@ -199,3 +200,15 @@ def to_validated_explain_response(
         source="ai",
         generated_at=generated_at,
     )
+
+
+def resolve_use_vertexai(
+    api_key: str,
+    explicit_override: bool | None = None,
+) -> bool:
+    """Return True only when Vertex AI Express endpoint mode is explicitly enabled."""
+    del api_key
+    if explicit_override is not None:
+        return explicit_override
+    env_flag = os.environ.get("GEMINI_USE_VERTEXAI", "").strip().lower()
+    return env_flag in {"true", "1", "yes"}

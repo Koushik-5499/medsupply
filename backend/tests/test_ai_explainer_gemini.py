@@ -6,6 +6,7 @@ from app.core.config import Settings
 from app.main import create_app
 from app.services import ai_explainer
 from app.services.ai_explainer import _GeminiExplainPayload, clear_explain_cache
+from app.services.gemini_client import resolve_use_vertexai
 from tests.explain_test_helpers import (
     make_single_action_payload,
     make_valid_gemini_payload,
@@ -132,4 +133,58 @@ def test_extended_procurement_and_network_rules_contexts() -> None:
         )
         assert net_exp.status_code == 200
         assert net_exp.json()["source"] == "rules"
+
+
+def test_resolve_use_vertexai_detects_key_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GEMINI_USE_VERTEXAI", raising=False)
+    assert resolve_use_vertexai("AQ.synthetic-aistudio-key") is False
+    assert resolve_use_vertexai("AIzaSyntheticDeveloperKey") is False
+    monkeypatch.setenv("GEMINI_USE_VERTEXAI", "true")
+    assert resolve_use_vertexai("AQ.synthetic-express-key") is True
+    assert resolve_use_vertexai("AIzaSyntheticDeveloperKey", explicit_override=False) is False
+
+
+def test_quota_exhausted_retries_fallback_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ai_explainer.clear_deprecated_models()
+    attempted_models: list[str] = []
+
+    def quota_then_ok(
+        *,
+        api_key: str,
+        model_name: str,
+        user_prompt: str,
+        server_timeout_ms: int,
+    ) -> _GeminiExplainPayload:
+        del api_key, user_prompt, server_timeout_ms
+        attempted_models.append(model_name)
+        if model_name == "gemini-2.5-flash":
+            raise RuntimeError("429 RESOURCE_EXHAUSTED: Quota exceeded")
+        return make_single_action_payload(
+            facility_id="FAC-A",
+            facility_name="Facility A — Primary Health Clinic",
+            reference_id="REDIST-001",
+        )
+
+    monkeypatch.setattr(ai_explainer, "_invoke_gemini_sync", quota_then_ok)
+    app = create_app(
+        Settings(_env_file=None, gemini_api_key=SecretStr("synthetic-key"))
+    )
+    with TestClient(app) as c:
+        res = c.post(
+            "/api/explain",
+            json={
+                "scenario": "challenge",
+                "context_type": "forecast",
+                "facility_id": "FAC-A",
+                "medicine_id": "MED-X",
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["source"] == "ai"
+        assert attempted_models == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+
 

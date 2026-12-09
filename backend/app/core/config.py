@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     gemini_api_key: SecretStr = Field(default=SecretStr(""))
     gemini_model: str = "gemini-2.5-flash"
+    gemini_use_vertexai: bool | None = None
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     api_shared_secret: SecretStr = Field(default=SecretStr(""))
     rate_limit: str = "100/minute"

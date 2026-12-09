@@ -25,6 +25,7 @@ from app.services.gemini_schemas import (
     GeminiRecommendedAction,
     GeminiRequestContext,
     GeminiValidationError,
+    resolve_use_vertexai,
     to_validated_explain_response,
 )
 from app.services.prompts import (
@@ -40,6 +41,7 @@ __all__ = [
     "GeminiRequestContext",
     "clear_deprecated_models",
     "invoke_gemini_sync",
+    "resolve_use_vertexai",
     "try_gemini_models",
 ]
 
@@ -62,9 +64,19 @@ def clear_deprecated_models() -> None:
 
 
 def is_deprecated_model_not_found(exc: Exception) -> bool:
-    """Detect Google 404 deprecation responses recommending a replacement Flash model."""
+    """Detect Google 404 model unavailability responses recommending a fallback."""
     text = str(exc).lower()
-    return "404" in text and "no longer available" in text
+    markers = ("no longer available", "not found", "not_found")
+    return "404" in text and any(marker in text for marker in markers)
+
+
+def _retry_reason(exc: Exception) -> str | None:
+    if is_deprecated_model_not_found(exc):
+        return "deprecated"
+    text = str(exc).lower()
+    if any(m in text for m in ("429", "resource_exhausted", "503", "unavailable")):
+        return "rate_limit"
+    return None
 
 
 def resolve_candidate_models(settings: Settings) -> list[str]:
@@ -87,7 +99,9 @@ def invoke_gemini_sync(
     server_timeout_ms: int,
 ) -> GeminiExplainPayload:
     """Execute one structured Gemini generate_content call synchronously."""
+    use_enterprise = resolve_use_vertexai(api_key)
     client = genai.Client(
+        enterprise=use_enterprise,
         api_key=api_key,
         http_options=types.HttpOptions(
             timeout=server_timeout_ms,
@@ -125,18 +139,23 @@ def _handle_gemini_api_error(
     next_model: str | None,
     context_type: str,
 ) -> tuple[ExplainResponse | None, bool]:
-    if next_model and is_deprecated_model_not_found(exc):
+    reason = _retry_reason(exc) if next_model else None
+    if reason == "deprecated":
         with _DEPRECATED_LOCK:
             _DEPRECATED_MODELS.add(model_name)
+    if reason and next_model:
         logger.info(
-            "Primary Gemini model %s unavailable; retrying fallback %s",
+            "Primary Gemini model %s %s; retrying fallback %s",
             model_name,
+            reason,
             next_model,
         )
         return None, True
     logger.warning(
-        "Gemini call failed (error=%s, context=%s); falling back to rules",
+        "Gemini call failed (model=%s, error=%s, code=%s, context=%s); falling back to rules",
+        model_name,
         type(exc).__name__,
+        getattr(exc, "code", None),
         context_type,
     )
     return None, False
