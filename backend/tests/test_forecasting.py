@@ -6,6 +6,7 @@ from app.core.config import Settings
 from app.data.records import ConsumptionRecord
 from app.main import create_app
 from app.services.forecasting import (
+    PairForecastInput,
     RiskThresholds,
     classify_risk_level,
     compute_confidence,
@@ -87,13 +88,15 @@ def test_forecast_edge_cases_missing_zero_and_negative_stock() -> None:
 
     # 1. Missing history with positive stock
     missing_hist = forecast_pair(
-        facility_id="F1",
-        facility_name="Facility 1",
-        medicine_id="M1",
-        medicine_name="Med 1",
-        current_stock=20,
-        history=[],
-        as_of_date=as_of,
+        PairForecastInput(
+            facility_id="F1",
+            facility_name="Facility 1",
+            medicine_id="M1",
+            medicine_name="Med 1",
+            current_stock=20,
+            history=[],
+            as_of_date=as_of,
+        )
     )
     assert missing_hist.avg_daily_consumption == 0.0
     assert missing_hist.days_to_stockout is None
@@ -103,13 +106,15 @@ def test_forecast_edge_cases_missing_zero_and_negative_stock() -> None:
 
     # 2. Zero consumption over 30 days
     zero_cons = forecast_pair(
-        facility_id="F1",
-        facility_name="Facility 1",
-        medicine_id="M1",
-        medicine_name="Med 1",
-        current_stock=20,
-        history=_make_history([0] * 30, as_of),
-        as_of_date=as_of,
+        PairForecastInput(
+            facility_id="F1",
+            facility_name="Facility 1",
+            medicine_id="M1",
+            medicine_name="Med 1",
+            current_stock=20,
+            history=_make_history([0] * 30, as_of),
+            as_of_date=as_of,
+        )
     )
     assert zero_cons.avg_daily_consumption == 0.0
     assert zero_cons.days_to_stockout is None
@@ -117,13 +122,15 @@ def test_forecast_edge_cases_missing_zero_and_negative_stock() -> None:
 
     # 3. Zero stock
     zero_stock = forecast_pair(
-        facility_id="F1",
-        facility_name="Facility 1",
-        medicine_id="M1",
-        medicine_name="Med 1",
-        current_stock=0,
-        history=_make_history([2] * 30, as_of),
-        as_of_date=as_of,
+        PairForecastInput(
+            facility_id="F1",
+            facility_name="Facility 1",
+            medicine_id="M1",
+            medicine_name="Med 1",
+            current_stock=0,
+            history=_make_history([2] * 30, as_of),
+            as_of_date=as_of,
+        )
     )
     assert zero_stock.days_to_stockout == 0.0
     assert zero_stock.predicted_stockout_date == "2026-12-07"
@@ -131,13 +138,15 @@ def test_forecast_edge_cases_missing_zero_and_negative_stock() -> None:
 
     # 4. Negative stock anomaly
     neg_stock = forecast_pair(
-        facility_id="F1",
-        facility_name="Facility 1",
-        medicine_id="M1",
-        medicine_name="Med 1",
-        current_stock=-4,
-        history=_make_history([2] * 30, as_of),
-        as_of_date=as_of,
+        PairForecastInput(
+            facility_id="F1",
+            facility_name="Facility 1",
+            medicine_id="M1",
+            medicine_name="Med 1",
+            current_stock=-4,
+            history=_make_history([2] * 30, as_of),
+            as_of_date=as_of,
+        )
     )
     assert neg_stock.days_to_stockout == 0.0
     assert neg_stock.predicted_stockout_date == "2026-12-07"
@@ -189,13 +198,15 @@ def test_consumption_spike_is_smoothed_by_ewma() -> None:
     # 27 days steady 2/day followed by a sharp 3-day spike at 20/day
     history = _make_history(([2] * 27) + ([20] * 3), as_of)
     spike_forecast = forecast_pair(
-        facility_id="FAC-S",
-        facility_name="Spike Clinic",
-        medicine_id="MED-S",
-        medicine_name="Med Spike",
-        current_stock=30,
-        history=history,
-        as_of_date=as_of,
+        PairForecastInput(
+            facility_id="FAC-S",
+            facility_name="Spike Clinic",
+            medicine_id="MED-S",
+            medicine_name="Med Spike",
+            current_stock=30,
+            history=history,
+            as_of_date=as_of,
+        )
     )
     # EWMA rises above baseline (2.0) while smoothing out the 20/day outlier peak
     assert 2.5 < spike_forecast.avg_daily_consumption < 15.0

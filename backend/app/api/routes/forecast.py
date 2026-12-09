@@ -5,7 +5,11 @@ from app.core.security import verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import ForecastResponse
 from app.models.common import RiskLevel, ScenarioId
-from app.services.forecasting import RiskThresholds, build_forecasts_for_store
+from app.services.forecasting import (
+    ForecastQuery,
+    RiskThresholds,
+    build_forecasts_for_store,
+)
 
 router = APIRouter(tags=["Forecast"], dependencies=[Depends(verify_api_secret)])
 
@@ -29,10 +33,12 @@ async def get_forecast(
     store = repo.get_store(scenario)
     return build_forecasts_for_store(
         store,
-        facility_id=facility_id,
-        medicine_id=medicine_id,
-        risk_level=risk_level,
-        window_days=window_days,
-        include_history=include_history,
-        thresholds=thresholds,
+        ForecastQuery(
+            facility_id=facility_id,
+            medicine_id=medicine_id,
+            risk_level=risk_level,
+            window_days=window_days,
+            include_history=include_history,
+            thresholds=thresholds,
+        ),
     )

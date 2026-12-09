@@ -3,7 +3,12 @@ from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 from app.data.records import BatchRecord
-from app.services.expiry import simulate_fefo_expiry_for_pair, suggest_expiry_action
+from app.services.expiry import (
+    ExpiryActionContext,
+    FefoSimulationInput,
+    simulate_fefo_expiry_for_pair,
+    suggest_expiry_action,
+)
 
 
 def test_fefo_simulation_consumes_earliest_batch_first() -> None:
@@ -32,15 +37,17 @@ def test_fefo_simulation_consumes_earliest_batch_first() -> None:
     # - In 10 days: 20 demand consumed by B-SOON -> 10 units expire in B-SOON!
     # - In 20 days: total 40 demand, minus 20 already allocated to B-SOON = 20 available for B-LATER -> 5 units expire in B-LATER!
     flagged = simulate_fefo_expiry_for_pair(
-        facility_id="FAC-1",
-        facility_name="Clinic 1",
-        medicine_id="MED-1",
-        medicine_name="Med 1",
-        batches=batches,
-        avg_daily_consumption=2.0,
-        as_of_date=as_of,
-        unit_cost_usd=1.5,
-        horizon_days=30,
+        FefoSimulationInput(
+            facility_id="FAC-1",
+            facility_name="Clinic 1",
+            medicine_id="MED-1",
+            medicine_name="Med 1",
+            batches=batches,
+            avg_daily_consumption=2.0,
+            as_of_date=as_of,
+            unit_cost_usd=1.5,
+            horizon_days=30,
+        )
     )
 
     assert [b.batch_id for b in flagged] == ["B-SOON", "B-LATER"]
@@ -72,15 +79,17 @@ def test_expired_batch_does_not_steal_demand_from_fresh_batches() -> None:
     ]
 
     flagged = simulate_fefo_expiry_for_pair(
-        facility_id="FAC-1",
-        facility_name="Clinic 1",
-        medicine_id="MED-1",
-        medicine_name="Med 1",
-        batches=batches,
-        avg_daily_consumption=2.0,
-        as_of_date=as_of,
-        unit_cost_usd=1.0,
-        horizon_days=30,
+        FefoSimulationInput(
+            facility_id="FAC-1",
+            facility_name="Clinic 1",
+            medicine_id="MED-1",
+            medicine_name="Med 1",
+            batches=batches,
+            avg_daily_consumption=2.0,
+            as_of_date=as_of,
+            unit_cost_usd=1.0,
+            horizon_days=30,
+        )
     )
 
     assert flagged[0].batch_id == "B-EXPIRED"
@@ -93,39 +102,47 @@ def test_suggest_expiry_action_covers_all_action_types() -> None:
     exp = date(2026, 12, 22)
 
     transfer = suggest_expiry_action(
-        quantity=45,
-        units_likely_to_expire=15,
-        days_to_expiry=15,
-        expiry_date=exp,
-        avg_daily_consumption=2.0,
-        shortage_recipient=("Facility A", 4.0),
+        ExpiryActionContext(
+            quantity=45,
+            units_likely_to_expire=15,
+            days_to_expiry=15,
+            expiry_date=exp,
+            avg_daily_consumption=2.0,
+            shortage_recipient=("Facility A", 4.0),
+        )
     )
     assert "Transfer" in transfer
 
     prioritise = suggest_expiry_action(
-        quantity=20,
-        units_likely_to_expire=0,
-        days_to_expiry=10,
-        expiry_date=exp,
-        avg_daily_consumption=2.0,
+        ExpiryActionContext(
+            quantity=20,
+            units_likely_to_expire=0,
+            days_to_expiry=10,
+            expiry_date=exp,
+            avg_daily_consumption=2.0,
+        )
     )
     assert "Prioritise use" in prioritise
 
     discount = suggest_expiry_action(
-        quantity=30,
-        units_likely_to_expire=12,
-        days_to_expiry=12,
-        expiry_date=exp,
-        avg_daily_consumption=1.5,
+        ExpiryActionContext(
+            quantity=30,
+            units_likely_to_expire=12,
+            days_to_expiry=12,
+            expiry_date=exp,
+            avg_daily_consumption=1.5,
+        )
     )
     assert "Discount" in discount
 
     ret = suggest_expiry_action(
-        quantity=50,
-        units_likely_to_expire=10,
-        days_to_expiry=20,
-        expiry_date=exp,
-        avg_daily_consumption=2.0,
+        ExpiryActionContext(
+            quantity=50,
+            units_likely_to_expire=10,
+            days_to_expiry=20,
+            expiry_date=exp,
+            avg_daily_consumption=2.0,
+        )
     )
     assert "Return" in ret
 
@@ -200,15 +217,17 @@ def test_fefo_edge_dates_boundary_today_and_zero_qty() -> None:
     ]
 
     flagged = simulate_fefo_expiry_for_pair(
-        facility_id="FAC-1",
-        facility_name="Clinic 1",
-        medicine_id="MED-1",
-        medicine_name="Med 1",
-        batches=batches,
-        avg_daily_consumption=2.0,
-        as_of_date=as_of,
-        unit_cost_usd=1.0,
-        horizon_days=30,
+        FefoSimulationInput(
+            facility_id="FAC-1",
+            facility_name="Clinic 1",
+            medicine_id="MED-1",
+            medicine_name="Med 1",
+            batches=batches,
+            avg_daily_consumption=2.0,
+            as_of_date=as_of,
+            unit_cost_usd=1.0,
+            horizon_days=30,
+        )
     )
     flagged_ids = [b.batch_id for b in flagged]
     assert flagged_ids == ["B-TODAY", "B-BOUNDARY-30"]

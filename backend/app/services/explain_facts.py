@@ -18,9 +18,16 @@ from app.models.analytics import (
     RedistributionProposal,
     SkippedProcurement,
 )
-from app.services.expiry import build_expiry_for_store
-from app.services.forecasting import RiskThresholds, build_forecasts_for_store
-from app.services.procurement import build_procurement_recommendations
+from app.services.expiry import ExpiryQuery, build_expiry_for_store
+from app.services.forecasting import (
+    ForecastQuery,
+    RiskThresholds,
+    build_forecasts_for_store,
+)
+from app.services.procurement import (
+    ProcurementQuery,
+    build_procurement_recommendations,
+)
 from app.services.prompts import (
     AnalysisFocus,
     GroundedExpiryFact,
@@ -316,12 +323,16 @@ def collect_grounded_facts(
 ) -> tuple[GroundedSupplyFacts, AnalysisFocus]:
     """Validate enum inputs and collect computed supply-chain facts from all engines."""
     with store.lock:
-        forecast_resp = build_forecasts_for_store(store, thresholds=thresholds)
+        forecast_resp = build_forecasts_for_store(
+            store, ForecastQuery(thresholds=thresholds)
+        )
         expiry_resp = build_expiry_for_store(
             store,
-            horizon_days=settings.expiry_horizon_days,
-            thresholds=thresholds,
-            forecast_resp=forecast_resp,
+            ExpiryQuery(
+                horizon_days=settings.expiry_horizon_days,
+                thresholds=thresholds,
+                forecast_resp=forecast_resp,
+            ),
         )
         proposals = ensure_proposals(
             store,
@@ -331,9 +342,11 @@ def collect_grounded_facts(
         )
         procurement_resp = build_procurement_recommendations(
             store,
-            thresholds=thresholds,
-            forecast_resp=forecast_resp,
-            proposals=proposals,
+            ProcurementQuery(
+                thresholds=thresholds,
+                forecast_resp=forecast_resp,
+                proposals=proposals,
+            ),
         )
         focus_fac, focus_med, focus_batch, focus_entity = _resolve_validated_focus(
             store, request, proposals, procurement_resp.recommendations

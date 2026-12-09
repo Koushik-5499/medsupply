@@ -6,7 +6,10 @@ from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import ProcurementResponse
 from app.models.common import ProcurementUrgency, ScenarioId
 from app.services.forecasting import RiskThresholds
-from app.services.procurement import build_procurement_recommendations
+from app.services.procurement import (
+    ProcurementQuery,
+    build_procurement_recommendations,
+)
 
 router = APIRouter(tags=["Procurement"], dependencies=[Depends(verify_api_secret)])
 
@@ -28,9 +31,11 @@ async def get_procurement(
     store = repo.get_store(scenario)
     return build_procurement_recommendations(
         store,
-        facility_id=facility_id,
-        medicine_id=medicine_id,
-        urgency=urgency,
-        thresholds=thresholds,
+        ProcurementQuery(
+            facility_id=facility_id,
+            medicine_id=medicine_id,
+            urgency=urgency,
+            thresholds=thresholds,
+        ),
     )
 

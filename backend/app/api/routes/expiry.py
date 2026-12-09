@@ -11,7 +11,7 @@ from app.core.security import verify_api_secret
 from app.data.repository import InMemorySupplyRepository
 from app.models.analytics import ExpiryResponse
 from app.models.common import ScenarioId
-from app.services.expiry import build_expiry_for_store
+from app.services.expiry import ExpiryQuery, build_expiry_for_store
 from app.services.forecasting import RiskThresholds
 
 router = APIRouter(tags=["Expiry"], dependencies=[Depends(verify_api_secret)])
@@ -35,10 +35,12 @@ async def get_expiry(
     store = repo.get_store(scenario)
     return build_expiry_for_store(
         store,
-        facility_id=facility_id,
-        medicine_id=medicine_id,
-        horizon_days=(
-            horizon_days if horizon_days is not None else settings.expiry_horizon_days
+        ExpiryQuery(
+            facility_id=facility_id,
+            medicine_id=medicine_id,
+            horizon_days=(
+                horizon_days if horizon_days is not None else settings.expiry_horizon_days
+            ),
+            thresholds=thresholds,
         ),
-        thresholds=thresholds,
     )

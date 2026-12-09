@@ -1,4 +1,9 @@
+"""Facility summary, FEFO batch grouping, and CSV inventory upload services."""
+
+from __future__ import annotations
+
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 
 from app.data.records import (
@@ -16,7 +21,85 @@ from app.models.inventory import (
     InventoryResponse,
     UploadInventoryResponse,
 )
-from app.services.forecasting import RiskThresholds, build_forecasts_for_store
+from app.services.forecasting import (
+    ForecastQuery,
+    RiskThresholds,
+    build_forecasts_for_store,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _FacilityMetricSnapshot:
+    facilities_list: list[FacilityRecord]
+    distances_map: dict[tuple[str, str], tuple[float, float]]
+    stock_by_facility: dict[str, int]
+    critical_by_facility: dict[str, int]
+    scenario_id: ScenarioId
+    as_of_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class _InventoryPairInput:
+    fac_id: str
+    med_id: str
+    raw_batches: list[BatchRecord]
+    fac: FacilityRecord | None
+    med: MedicineRecord | None
+    as_of_date: date
+
+
+def _collect_facility_snapshot(
+    repo: InMemorySupplyRepository,
+    scenario: ScenarioId | None,
+    thresholds: RiskThresholds | None,
+) -> _FacilityMetricSnapshot:
+    store = repo.get_store(scenario)
+    with store.lock:
+        stock_by_facility: dict[str, int] = defaultdict(int)
+        for batch in store.batches:
+            stock_by_facility[batch.facility_id] += batch.quantity
+
+        forecasts = build_forecasts_for_store(store, ForecastQuery(thresholds=thresholds))
+        critical_by_facility: dict[str, int] = defaultdict(int)
+        for fc in forecasts.forecasts:
+            if fc.risk_level == "critical":
+                critical_by_facility[fc.facility_id] += 1
+
+        return _FacilityMetricSnapshot(
+            facilities_list=list(store.facilities),
+            distances_map=store.distances,
+            stock_by_facility=stock_by_facility,
+            critical_by_facility=critical_by_facility,
+            scenario_id=store.scenario,
+            as_of_date=store.as_of_date,
+        )
+
+
+def _to_facility_model(fac: FacilityRecord, snap: _FacilityMetricSnapshot) -> Facility:
+    return Facility(
+        facility_id=fac.facility_id,
+        name=fac.name,
+        facility_type=fac.facility_type,
+        region=fac.region,
+        lat=fac.lat,
+        lng=fac.lng,
+        cold_chain=fac.cold_chain,
+        storage_capacity_units=fac.storage_capacity_units,
+        total_stock_units=snap.stock_by_facility[fac.facility_id],
+        critical_alerts=snap.critical_by_facility[fac.facility_id],
+        distances_km={
+            other.facility_id: snap.distances_map.get(
+                (fac.facility_id, other.facility_id), (0.0, 0.0)
+            )[0]
+            for other in snap.facilities_list
+        },
+        transit_hours={
+            other.facility_id: snap.distances_map.get(
+                (fac.facility_id, other.facility_id), (0.0, 0.0)
+            )[1]
+            for other in snap.facilities_list
+        },
+    )
 
 
 def list_facilities(
@@ -25,50 +108,11 @@ def list_facilities(
     thresholds: RiskThresholds | None = None,
 ) -> FacilitiesResponse:
     """Return facility metadata, stock totals, critical alert counts, and distances."""
-    store = repo.get_store(scenario)
-    with store.lock:
-        stock_by_facility: dict[str, int] = defaultdict(int)
-        for batch in store.batches:
-            stock_by_facility[batch.facility_id] += batch.quantity
-
-        forecasts = build_forecasts_for_store(store, thresholds=thresholds)
-        critical_by_facility: dict[str, int] = defaultdict(int)
-        for fc in forecasts.forecasts:
-            if fc.risk_level == "critical":
-                critical_by_facility[fc.facility_id] += 1
-
-        facilities_list = list(store.facilities)
-        distances_map = store.distances
-        scenario_id = store.scenario
-        as_of_date = store.as_of_date
-
-    facilities = [
-        Facility(
-            facility_id=fac.facility_id,
-            name=fac.name,
-            facility_type=fac.facility_type,
-            region=fac.region,
-            lat=fac.lat,
-            lng=fac.lng,
-            cold_chain=fac.cold_chain,
-            storage_capacity_units=fac.storage_capacity_units,
-            total_stock_units=stock_by_facility[fac.facility_id],
-            critical_alerts=critical_by_facility[fac.facility_id],
-            distances_km={
-                other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[0]
-                for other in facilities_list
-            },
-            transit_hours={
-                other.facility_id: distances_map.get((fac.facility_id, other.facility_id), (0.0, 0.0))[1]
-                for other in facilities_list
-            },
-        )
-        for fac in facilities_list
-    ]
-
+    snap = _collect_facility_snapshot(repo, scenario, thresholds)
+    facilities = [_to_facility_model(fac, snap) for fac in snap.facilities_list]
     return FacilitiesResponse(
-        scenario=scenario_id,
-        as_of_date=as_of_date.isoformat(),
+        scenario=snap.scenario_id,
+        as_of_date=snap.as_of_date.isoformat(),
         count=len(facilities),
         facilities=facilities,
     )
@@ -89,32 +133,27 @@ def _resolve_facility_and_medicine(
     return facility_name, medicine_name, generic_name, category, unit, cold_chain
 
 
-def _build_inventory_item(
-    fac_id: str,
-    med_id: str,
-    raw_batches: list[BatchRecord],
-    fac: FacilityRecord | None,
-    med: MedicineRecord | None,
-    as_of_date: date,
-) -> InventoryItem:
-    sorted_batches = sorted(raw_batches, key=lambda b: b.expiry_date)
+def _build_inventory_item(params: _InventoryPairInput) -> InventoryItem:
+    sorted_batches = sorted(params.raw_batches, key=lambda b: b.expiry_date)
     batch_models = [
         InventoryBatch(
             batch_id=b.batch_id,
             quantity=b.quantity,
             expiry_date=b.expiry_date.isoformat(),
-            days_to_expiry=(b.expiry_date - as_of_date).days,
+            days_to_expiry=(b.expiry_date - params.as_of_date).days,
             received_date=b.received_date.isoformat(),
         )
         for b in sorted_batches
     ]
     facility_name, medicine_name, generic_name, category, unit, cold_chain = (
-        _resolve_facility_and_medicine(fac_id, med_id, fac, med)
+        _resolve_facility_and_medicine(
+            params.fac_id, params.med_id, params.fac, params.med
+        )
     )
     return InventoryItem(
-        facility_id=fac_id,
+        facility_id=params.fac_id,
         facility_name=facility_name,
-        medicine_id=med_id,
+        medicine_id=params.med_id,
         medicine_name=medicine_name,
         generic_name=generic_name,
         category=category,
@@ -143,16 +182,17 @@ def list_inventory(
 
     items = [
         _build_inventory_item(
-            fac_id,
-            med_id,
-            grouped[(fac_id, med_id)],
-            fac_map.get(fac_id),
-            medicines_map.get(med_id),
-            as_of_date,
+            _InventoryPairInput(
+                fac_id=fac_id,
+                med_id=med_id,
+                raw_batches=grouped[(fac_id, med_id)],
+                fac=fac_map.get(fac_id),
+                med=medicines_map.get(med_id),
+                as_of_date=as_of_date,
+            )
         )
         for fac_id, med_id in sorted(grouped.keys())
     ]
-
     return InventoryResponse(
         scenario=scenario_id,
         as_of_date=as_of_date.isoformat(),

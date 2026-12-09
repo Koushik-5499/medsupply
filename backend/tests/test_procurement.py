@@ -12,6 +12,7 @@ from app.data.records import (
 from app.models.analytics import RedistributionProposal
 from app.services.procurement import (
     ProcurementConfig,
+    ProcurementQuery,
     build_procurement_recommendations,
 )
 
@@ -81,8 +82,10 @@ def test_reorder_point_pack_rounding_and_urgent_flag() -> None:
     store = _make_procurement_store(stock=10, daily_use=2, lead_time_days=7)
     resp = build_procurement_recommendations(
         store,
-        config=ProcurementConfig(
-            safety_stock_days=10, review_period_days=14, pack_size=10
+        ProcurementQuery(
+            config=ProcurementConfig(
+                safety_stock_days=10, review_period_days=14, pack_size=10
+            )
         ),
     )
     assert len(resp.recommendations) == 1
@@ -100,8 +103,10 @@ def test_non_urgent_order_has_future_order_by_date() -> None:
     store = _make_procurement_store(stock=20, daily_use=2, lead_time_days=7)
     resp = build_procurement_recommendations(
         store,
-        config=ProcurementConfig(
-            safety_stock_days=10, review_period_days=14, pack_size=10
+        ProcurementQuery(
+            config=ProcurementConfig(
+                safety_stock_days=10, review_period_days=14, pack_size=10
+            )
         ),
     )
     assert len(resp.recommendations) == 1
@@ -140,8 +145,10 @@ def test_skips_procurement_when_pending_transfer_covers_shortage() -> None:
     )
     resp = build_procurement_recommendations(
         store,
-        config=ProcurementConfig(
-            safety_stock_days=10, review_period_days=14, pack_size=10
+        ProcurementQuery(
+            config=ProcurementConfig(
+                safety_stock_days=10, review_period_days=14, pack_size=10
+            )
         ),
     )
     assert resp.recommendations == []
@@ -184,8 +191,10 @@ def test_approved_transfer_does_not_double_count_incoming_units() -> None:
     )
     resp = build_procurement_recommendations(
         store,
-        config=ProcurementConfig(
-            safety_stock_days=10, review_period_days=14, pack_size=10
+        ProcurementQuery(
+            config=ProcurementConfig(
+                safety_stock_days=10, review_period_days=14, pack_size=10
+            )
         ),
     )
     assert len(resp.recommendations) == 1
@@ -259,8 +268,10 @@ def test_procurement_never_negative_and_custom_pack_size_and_zero_demand() -> No
     pack_store = _make_procurement_store(stock=12, daily_use=2, lead_time_days=5)
     pack_resp = build_procurement_recommendations(
         pack_store,
-        config=ProcurementConfig(
-            safety_stock_days=10, review_period_days=14, pack_size=25
+        ProcurementQuery(
+            config=ProcurementConfig(
+                safety_stock_days=10, review_period_days=14, pack_size=25
+            )
         ),
     )
     # target = 2*(5+14) = 38, raw = 38 - 12 = 26 -> rounded up to pack_size 25 = 50

@@ -17,8 +17,12 @@ from app.models.analytics import (
     ForecastResponse,
     RedistributionProposal,
 )
-from app.services.expiry import build_expiry_for_store
-from app.services.forecasting import RiskThresholds, build_forecasts_for_store
+from app.services.expiry import ExpiryQuery, build_expiry_for_store
+from app.services.forecasting import (
+    ForecastQuery,
+    RiskThresholds,
+    build_forecasts_for_store,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -359,16 +363,18 @@ def prepare_matching_workspace(
 ) -> tuple[MatchingWorkspace, list[ForecastItem]]:
     """Build reusable indexing workspace for greedy donor-recipient matching."""
     active_forecasts = forecast_resp or build_forecasts_for_store(
-        store, thresholds=effective_thresholds
+        store, ForecastQuery(thresholds=effective_thresholds)
     )
     active_expiry = (
         expiry_resp
         if expiry_resp is not None and expiry_resp.horizon_days == cfg.expiry_horizon_days
         else build_expiry_for_store(
             store,
-            horizon_days=cfg.expiry_horizon_days,
-            thresholds=effective_thresholds,
-            forecast_resp=active_forecasts,
+            ExpiryQuery(
+                horizon_days=cfg.expiry_horizon_days,
+                thresholds=effective_thresholds,
+                forecast_resp=active_forecasts,
+            ),
         )
     )
     ws = MatchingWorkspace(
