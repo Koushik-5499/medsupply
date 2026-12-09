@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react';
+import { useCallback, useId, useRef } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { CloseIcon } from './Icons';
 
 export interface ConfirmDialogProps {
@@ -13,15 +14,6 @@ export interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',');
-
 export function ConfirmDialog({
   isOpen,
   title,
@@ -32,82 +24,32 @@ export function ConfirmDialog({
   isSubmitting = false,
   onConfirm,
   onCancel,
-}: ConfirmDialogProps) {
+}: Readonly<ConfirmDialogProps>) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
+  const handleEscape = useCallback(() => {
+    if (!isSubmitting) onCancel();
+  }, [isSubmitting, onCancel]);
 
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  useFocusTrap({
+    active: isOpen,
+    containerRef: panelRef,
+    initialFocusRef: cancelBtnRef,
+    onEscape: handleEscape,
+    canEscape: !isSubmitting,
+  });
 
-    // Move focus safely to Cancel button on open
-    cancelBtnRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSubmitting) {
-        event.preventDefault();
-        onCancel();
-        return;
-      }
-
-      if (event.key !== 'Tab' || !panelRef.current) {
-        return;
-      }
-
-      const focusables = Array.from(
-        panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => {
-        if (el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') {
-          return false;
-        }
-        const style = window.getComputedStyle(el);
-        return style.display !== 'none' && style.visibility !== 'hidden';
-      });
-
-      if (focusables.length === 0) {
-        event.preventDefault();
-        return;
-      }
-
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const current = document.activeElement;
-
-      if (event.shiftKey) {
-        if (current === first || !panelRef.current.contains(current)) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (current === last || !panelRef.current.contains(current)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      previousFocusRef.current?.focus();
-    };
-  }, [isOpen, isSubmitting, onCancel]);
-
-  if (!isOpen) {
-    return null;
-  }
+  if (!isOpen) return null;
 
   return (
     <div
       className="dialog-backdrop"
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isSubmitting) {
-          onCancel();
-        }
+        if (e.target === e.currentTarget && !isSubmitting) onCancel();
       }}
     >
       <div

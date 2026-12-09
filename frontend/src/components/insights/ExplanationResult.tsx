@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import type { ExplainResponse, RecommendedAction } from '../../types';
-import { RiskBadge } from '../RiskBadge';
+import type { ExplainFactor, ExplainResponse, RecommendedAction } from '../../types';
 import { AiInsightsIcon, ArrowRightIcon } from '../Icons';
+import { RiskBadge } from '../RiskBadge';
 
 export interface ExplanationResultProps {
   explanation: ExplainResponse;
@@ -21,9 +21,90 @@ function actionLink(action: RecommendedAction): { to: string; label: string } {
   return { to: '/predictions', label: 'Open Predictions' };
 }
 
-export function ExplanationResult({ explanation }: ExplanationResultProps) {
-  const confidencePct = Math.round(explanation.confidence * 100);
+function factorBadgeMeta(impact: ExplainFactor['impact']): {
+  level: 'critical' | 'low' | 'medium';
+  label: string;
+} {
+  if (impact === 'negative') return { level: 'critical', label: 'Risk driver' };
+  if (impact === 'positive') return { level: 'low', label: 'Mitigating' };
+  return { level: 'medium', label: 'Neutral' };
+}
 
+function actionBadgeLevel(
+  priority: RecommendedAction['priority']
+): 'critical' | 'high' | 'medium' {
+  if (priority === 'immediate') return 'critical';
+  if (priority === 'high') return 'high';
+  return 'medium';
+}
+
+function FactorsListSection({ factors }: Readonly<{ factors: ExplainFactor[] }>) {
+  return (
+    <section className="panel-card" aria-labelledby="factors-heading">
+      <h3 id="factors-heading" className="panel-title">
+        Ranked Contributing Factors
+      </h3>
+      <ol className="factors-ranked-list">
+        {factors.map((factor, idx) => {
+          const badge = factorBadgeMeta(factor.impact);
+          return (
+            <li key={`${factor.label}-${idx}`} className="factor-row">
+              <div>
+                <div className="factor-label">{factor.label}</div>
+                <div className="factor-value">{factor.value}</div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <RiskBadge level={badge.level} label={badge.label} />
+                <span className="mono-code">{Math.round(factor.weight * 100)}%</span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function RecommendedActionsSection({
+  actions,
+}: Readonly<{ actions: RecommendedAction[] }>) {
+  return (
+    <section className="panel-card" aria-labelledby="actions-heading">
+      <h3 id="actions-heading" className="panel-title">
+        Recommended Actions
+      </h3>
+      <div className="recommendations-grid">
+        {actions.map((action, idx) => {
+          const target = actionLink(action);
+          return (
+            <article key={`${action.title}-${idx}`} className="recommendation-card">
+              <div>
+                <div className="recommendation-card-top">
+                  <span className="recommendation-category">
+                    {action.action_type.replaceAll('_', ' ')}
+                  </span>
+                  <RiskBadge
+                    level={actionBadgeLevel(action.priority)}
+                    label={action.priority}
+                  />
+                </div>
+                <h4 className="recommendation-title">{action.title}</h4>
+                <p className="recommendation-reason">{action.detail}</p>
+              </div>
+              <Link to={target.to} className="recommendation-link">
+                <span>{target.label}</span>
+                <ArrowRightIcon />
+              </Link>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function ExplanationResult({ explanation }: Readonly<ExplanationResultProps>) {
+  const confidencePct = Math.round(explanation.confidence * 100);
   const rankedFactors = useMemo(
     () => [...explanation.factors].sort((a, b) => b.weight - a.weight),
     [explanation.factors]
@@ -74,38 +155,7 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
       </section>
 
       <div className="insights-grid">
-        <section className="panel-card" aria-labelledby="factors-heading">
-          <h3 id="factors-heading" className="panel-title">
-            Ranked Contributing Factors
-          </h3>
-          <ol className="factors-ranked-list">
-            {rankedFactors.map((factor, idx) => {
-              let impactLevel: 'critical' | 'low' | 'medium' = 'medium';
-              let impactLabel = 'Neutral';
-              if (factor.impact === 'negative') {
-                impactLevel = 'critical';
-                impactLabel = 'Risk driver';
-              } else if (factor.impact === 'positive') {
-                impactLevel = 'low';
-                impactLabel = 'Mitigating';
-              }
-              return (
-                <li key={`${factor.label}-${idx}`} className="factor-row">
-                  <div>
-                    <div className="factor-label">{factor.label}</div>
-                    <div className="factor-value">{factor.value}</div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <RiskBadge level={impactLevel} label={impactLabel} />
-                    <span className="mono-code">
-                      {Math.round(factor.weight * 100)}%
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+        <FactorsListSection factors={rankedFactors} />
 
         <section className="panel-card" aria-labelledby="affected-heading">
           <h3 id="affected-heading" className="panel-title">
@@ -122,41 +172,7 @@ export function ExplanationResult({ explanation }: ExplanationResultProps) {
         </section>
       </div>
 
-      <section className="panel-card" aria-labelledby="actions-heading">
-        <h3 id="actions-heading" className="panel-title">
-          Recommended Actions
-        </h3>
-        <div className="recommendations-grid">
-          {explanation.recommended_actions.map((action, idx) => {
-            const target = actionLink(action);
-            let priorityLevel: 'critical' | 'high' | 'medium' = 'medium';
-            if (action.priority === 'immediate') {
-              priorityLevel = 'critical';
-            } else if (action.priority === 'high') {
-              priorityLevel = 'high';
-            }
-            return (
-              <article key={`${action.title}-${idx}`} className="recommendation-card">
-                <div>
-                  <div className="recommendation-card-top">
-                    <span className="recommendation-category">
-                      {action.action_type.replaceAll('_', ' ')}
-                    </span>
-                    <RiskBadge level={priorityLevel} label={action.priority} />
-                  </div>
-                  <h4 className="recommendation-title">{action.title}</h4>
-                  <p className="recommendation-reason">{action.detail}</p>
-                </div>
-
-                <Link to={target.to} className="recommendation-link">
-                  <span>{target.label}</span>
-                  <ArrowRightIcon />
-                </Link>
-              </article>
-            );
-          })}
-        </div>
-      </section>
+      <RecommendedActionsSection actions={explanation.recommended_actions} />
     </div>
   );
 }

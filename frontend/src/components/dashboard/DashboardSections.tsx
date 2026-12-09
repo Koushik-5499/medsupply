@@ -1,12 +1,4 @@
 import { Link } from 'react-router-dom';
-import { EmptyState, RiskBadge, Skeleton, StatCard } from '../index';
-import {
-  ArrowRightIcon,
-  CriticalRiskIcon,
-  InventoryIcon,
-  PredictionsIcon,
-  RedistributionIcon,
-} from '../Icons';
 import type {
   ExpiryResponse,
   FacilitiesResponse,
@@ -16,6 +8,14 @@ import type {
   RedistributionResponse,
   RiskLevel,
 } from '../../types';
+import {
+  ArrowRightIcon,
+  CriticalRiskIcon,
+  InventoryIcon,
+  PredictionsIcon,
+  RedistributionIcon,
+} from '../Icons';
+import { EmptyState, RiskBadge, Skeleton, StatCard } from '../index';
 
 export interface DashboardBundle {
   facilities: FacilitiesResponse;
@@ -47,111 +47,120 @@ interface TopRecommendation {
   linkLabel: string;
 }
 
-export function buildDashboardRecommendations(
-  data: DashboardBundle
-): TopRecommendation[] {
-  const actions: TopRecommendation[] = [];
-
-  const topForecast =
+function buildStockoutRecommendation(data: DashboardBundle): TopRecommendation | null {
+  const top =
     data.forecast.forecasts.find((f) => f.risk_level === 'critical') ??
     data.forecast.forecasts.find((f) => f.risk_level === 'high') ??
     data.forecast.forecasts[0];
+  if (!top) return null;
 
-  if (topForecast) {
-    actions.push({
-      id: 'rec-stockout',
-      category: 'Prevent Stockout',
-      riskLevel: topForecast.risk_level,
-      title: `${topForecast.medicine_name} at ${topForecast.facility_name}`,
-      reason:
-        topForecast.days_to_stockout !== null
-          ? `Only ${topForecast.current_stock} units left (${topForecast.days_to_stockout} days cover at ${topForecast.avg_daily_consumption}/day; stockout ${topForecast.predicted_stockout_date}).`
-          : `Monitor baseline stock of ${topForecast.current_stock} units.`,
-      to: '/predictions',
-      linkLabel: 'View predictions',
-    });
-  }
+  const reason =
+    top.days_to_stockout !== null
+      ? `Only ${top.current_stock} units left (${top.days_to_stockout} days cover at ${top.avg_daily_consumption}/day; stockout ${top.predicted_stockout_date ?? ''}).`
+      : `Monitor baseline stock of ${top.current_stock} units.`;
 
-  const topTransfer =
-    data.redistribution.proposals.find((p) => p.status === 'pending') ??
-    data.redistribution.proposals[0];
-
-  if (topTransfer) {
-    actions.push({
-      id: 'rec-redistribute',
-      category: 'Redistribute',
-      riskLevel: topTransfer.expiry_benefit > 0 ? 'high' : 'medium',
-      title: `Move ${topTransfer.quantity} ${topTransfer.medicine_name}: ${topTransfer.from_facility} → ${topTransfer.to_facility}`,
-      reason:
-        topTransfer.expiry_benefit > 0
-          ? `Prevents stockout via ${topTransfer.transit_hours}h transit while rescuing ${topTransfer.expiry_benefit} expiring units.`
-          : `Rebalances surplus stock across ${topTransfer.transit_hours}h route without breaching safety reserves.`,
-      to: '/redistribution',
-      linkLabel: 'Review transfers',
-    });
-  }
-
-  const topProcure =
-    data.procurement.recommendations.find((r) => r.urgency === 'immediate') ??
-    data.procurement.recommendations[0];
-
-  if (topProcure) {
-    actions.push({
-      id: 'rec-procure',
-      category: 'Procure',
-      riskLevel: topProcure.urgency === 'immediate' ? 'critical' : 'medium',
-      title: `Order ${topProcure.recommended_quantity} ${topProcure.medicine_name} for ${topProcure.facility_id}`,
-      reason: `Current stock (${topProcure.current_stock}) is near/below reorder point (${topProcure.reorder_point}) with ${topProcure.lead_time_days}-day supplier lead time.`,
-      to: '/procurement',
-      linkLabel: 'Open procurement',
-    });
-  } else if (
-    data.procurement.skipped_recommendations &&
-    data.procurement.skipped_recommendations.length > 0
-  ) {
-    const firstSkip = data.procurement.skipped_recommendations[0];
-    actions.push({
-      id: 'rec-procure',
-      category: 'Procure',
-      riskLevel: 'low',
-      title: `Supplier order deferred for ${firstSkip.medicine_name} at ${firstSkip.facility_id}`,
-      reason: firstSkip.reason,
-      to: '/procurement',
-      linkLabel: 'View procurement plan',
-    });
-  }
-
-  return actions;
+  return {
+    id: 'rec-stockout',
+    category: 'Prevent Stockout',
+    riskLevel: top.risk_level,
+    title: `${top.medicine_name} at ${top.facility_name}`,
+    reason,
+    to: '/predictions',
+    linkLabel: 'View predictions',
+  };
 }
 
-interface DashboardStatsGridProps {
-  data: DashboardBundle | null;
-  metrics: DashboardMetrics | null;
-  isLoading: boolean;
+function buildRedistributeRecommendation(
+  data: DashboardBundle
+): TopRecommendation | null {
+  const top =
+    data.redistribution.proposals.find((p) => p.status === 'pending') ??
+    data.redistribution.proposals[0];
+  if (!top) return null;
+
+  const reason =
+    top.expiry_benefit > 0
+      ? `Prevents stockout via ${top.transit_hours}h transit while rescuing ${top.expiry_benefit} expiring units.`
+      : `Rebalances surplus stock across ${top.transit_hours}h route without breaching safety reserves.`;
+
+  return {
+    id: 'rec-redistribute',
+    category: 'Redistribute',
+    riskLevel: top.expiry_benefit > 0 ? 'high' : 'medium',
+    title: `Move ${top.quantity} ${top.medicine_name}: ${top.from_facility} → ${top.to_facility}`,
+    reason,
+    to: '/redistribution',
+    linkLabel: 'Review transfers',
+  };
+}
+
+function buildProcurementRecommendation(
+  data: DashboardBundle
+): TopRecommendation | null {
+  const top =
+    data.procurement.recommendations.find((r) => r.urgency === 'immediate') ??
+    data.procurement.recommendations[0];
+  if (top) {
+    return {
+      id: 'rec-procure',
+      category: 'Procure',
+      riskLevel: top.urgency === 'immediate' ? 'critical' : 'medium',
+      title: `Order ${top.recommended_quantity} ${top.medicine_name} for ${top.facility_id}`,
+      reason: `Current stock (${top.current_stock}) is near/below reorder point (${top.reorder_point}) with ${top.lead_time_days}-day supplier lead time.`,
+      to: '/procurement',
+      linkLabel: 'Open procurement',
+    };
+  }
+  const skipped = data.procurement.skipped_recommendations?.[0];
+  if (!skipped) return null;
+
+  return {
+    id: 'rec-procure',
+    category: 'Procure',
+    riskLevel: 'low',
+    title: `Supplier order deferred for ${skipped.medicine_name} at ${skipped.facility_id}`,
+    reason: skipped.reason,
+    to: '/procurement',
+    linkLabel: 'View procurement plan',
+  };
+}
+
+export function buildDashboardRecommendations(
+  data: DashboardBundle
+): TopRecommendation[] {
+  return [
+    buildStockoutRecommendation(data),
+    buildRedistributeRecommendation(data),
+    buildProcurementRecommendation(data),
+  ].filter((rec): rec is TopRecommendation => rec !== null);
 }
 
 export function DashboardStatsGrid({
   data,
   metrics,
   isLoading,
-}: DashboardStatsGridProps) {
+}: Readonly<{
+  data: DashboardBundle | null;
+  metrics: DashboardMetrics | null;
+  isLoading: boolean;
+}>) {
+  const atRiskCount = metrics?.atRisk7d ?? 0;
+  const expiringCount = metrics?.expiringBatches ?? 0;
+
   return (
     <section className="stats-grid" aria-label="Key supply metrics">
       <StatCard
         title="Total Medicines Tracked"
         value={metrics?.uniqueMedicines ?? 0}
-        subtitle={
-          metrics && data ? `Across ${data.facilities.count} facilities` : undefined
-        }
+        subtitle={data ? `Across ${data.facilities.count} facilities` : undefined}
         delta={metrics ? `${metrics.totalUnits} total units` : undefined}
         icon={<InventoryIcon />}
         accent="brand"
         loading={isLoading}
       />
-
       <StatCard
         title="At Risk of Stockout"
-        value={metrics?.atRisk7d ?? 0}
+        value={atRiskCount}
         subtitle="Within 7 days"
         delta={
           data
@@ -159,20 +168,18 @@ export function DashboardStatsGrid({
             : undefined
         }
         icon={<CriticalRiskIcon />}
-        accent={metrics && metrics.atRisk7d > 0 ? 'critical' : 'low'}
+        accent={atRiskCount > 0 ? 'critical' : 'low'}
         loading={isLoading}
       />
-
       <StatCard
         title="Expiring Soon"
-        value={metrics?.expiringBatches ?? 0}
+        value={expiringCount}
         subtitle="Batches within 30 days"
         delta={metrics ? `${metrics.expiringUnits} units likely unused` : undefined}
         icon={<PredictionsIcon />}
-        accent={metrics && metrics.expiringBatches > 0 ? 'high' : 'low'}
+        accent={expiringCount > 0 ? 'high' : 'low'}
         loading={isLoading}
       />
-
       <StatCard
         title="Suggested Transfers"
         value={metrics?.suggestedTransfers ?? 0}
@@ -186,15 +193,13 @@ export function DashboardStatsGrid({
   );
 }
 
-interface DashboardRecommendationsSectionProps {
-  recommendations: TopRecommendation[];
-  isLoading: boolean;
-}
-
 export function DashboardRecommendationsSection({
   recommendations,
   isLoading,
-}: DashboardRecommendationsSectionProps) {
+}: Readonly<{
+  recommendations: TopRecommendation[];
+  isLoading: boolean;
+}>) {
   return (
     <section className="panel-card" aria-labelledby="ai-recs-heading">
       <div className="panel-header">
@@ -213,16 +218,14 @@ export function DashboardRecommendationsSection({
         </Link>
       </div>
 
-      {isLoading && (
+      {isLoading ? (
         <Skeleton lines={3} height="2.25rem" label="Loading recommendations" />
-      )}
-      {!isLoading && recommendations.length === 0 && (
+      ) : recommendations.length === 0 ? (
         <EmptyState
           title="No urgent recommendations"
           description="All facilities currently maintain safe inventory buffers."
         />
-      )}
-      {!isLoading && recommendations.length > 0 && (
+      ) : (
         <div className="recommendations-grid">
           {recommendations.map((rec) => (
             <article key={rec.id} className="recommendation-card">
@@ -245,4 +248,3 @@ export function DashboardRecommendationsSection({
     </section>
   );
 }
-

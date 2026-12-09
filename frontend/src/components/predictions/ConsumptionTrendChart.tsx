@@ -12,7 +12,6 @@ import {
 import type { ConsumptionPoint, ForecastItem } from '../../types';
 import { CHART_TOOLTIP_STYLE } from '../chartTheme';
 import { DataTable, type DataTableColumn } from '../DataTable';
-import { EmptyState } from '../EmptyState';
 
 interface ConsumptionTrendChartProps {
   forecast: ForecastItem;
@@ -37,30 +36,78 @@ const HISTORY_COLUMNS: DataTableColumn<ConsumptionPoint>[] = [
   },
 ];
 
-export function ConsumptionTrendChart({ forecast }: ConsumptionTrendChartProps) {
+function TrendChartSurface({
+  history,
+  avgDaily,
+  summaryLabel,
+}: Readonly<{
+  history: ConsumptionPoint[];
+  avgDaily: number;
+  summaryLabel: string;
+}>) {
+  return (
+    <figure className="chart-surface" role="region" aria-label={summaryLabel}>
+      <ResponsiveContainer
+        width="100%"
+        height={250}
+        initialDimension={{ width: 620, height: 250 }}
+      >
+        <LineChart data={history} margin={{ top: 14, right: 16, left: 0, bottom: 8 }}>
+          <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" />
+          <XAxis
+            dataKey="date"
+            stroke="var(--text-muted)"
+            tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+            minTickGap={28}
+          />
+          <YAxis
+            stroke="var(--text-muted)"
+            tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+            allowDecimals={false}
+          />
+          <Tooltip
+            contentStyle={CHART_TOOLTIP_STYLE}
+            formatter={(value) => [`${String(value ?? 0)} units`, 'Consumed']}
+          />
+          <ReferenceLine
+            y={avgDaily}
+            stroke="var(--risk-high-solid)"
+            strokeDasharray="4 4"
+            label={{
+              value: `Avg ${avgDaily}/d`,
+              position: 'insideTopRight',
+              fill: 'var(--risk-high-text)',
+              fontSize: 11,
+            }}
+          />
+          <Line
+            type="monotone"
+            dataKey="units_consumed"
+            name="Units Consumed"
+            stroke="var(--brand-primary)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 5 }}
+            isAnimationActive={false}
+          />
+        </LineChart>
+      </ResponsiveContainer>
+      <figcaption className="sr-only">{summaryLabel}</figcaption>
+    </figure>
+  );
+}
+
+export function ConsumptionTrendChart({
+  forecast,
+}: Readonly<ConsumptionTrendChartProps>) {
   const [showTable, setShowTable] = useState(false);
 
-  const history = useMemo(() => {
+  const history = useMemo<ConsumptionPoint[]>(() => {
     if (forecast.history && forecast.history.length > 0) {
       return forecast.history;
     }
-    // Fallback single baseline point if history was omitted
-    return [
-      {
-        date: 'Recent average',
-        units_consumed: forecast.avg_daily_consumption,
-      },
-    ];
+    return [{ date: 'Recent average', units_consumed: forecast.avg_daily_consumption }];
   }, [forecast]);
-
-  if (history.length === 0) {
-    return (
-      <EmptyState
-        title="No consumption history available"
-        description="Upload or select a dataset with historical dispensing records to view the trend chart."
-      />
-    );
-  }
 
   const totalUnits = history.reduce((sum, pt) => sum + pt.units_consumed, 0);
   const summaryLabel = `Daily consumption trend line chart for ${forecast.facility_name}, ${forecast.medicine_name} over ${history.length} days: total ${totalUnits} units dispensed, averaging ${forecast.avg_daily_consumption} units per day (${forecast.consumption_trend} trend, trailing 14-day average ${forecast.recent_14d_avg}/day).`;
@@ -87,54 +134,11 @@ export function ConsumptionTrendChart({ forecast }: ConsumptionTrendChartProps) 
         </button>
       </div>
 
-      <figure className="chart-surface" role="region" aria-label={summaryLabel}>
-        <ResponsiveContainer
-          width="100%"
-          height={250}
-          initialDimension={{ width: 620, height: 250 }}
-        >
-          <LineChart data={history} margin={{ top: 14, right: 16, left: 0, bottom: 8 }}>
-            <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" />
-            <XAxis
-              dataKey="date"
-              stroke="var(--text-muted)"
-              tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
-              minTickGap={28}
-            />
-            <YAxis
-              stroke="var(--text-muted)"
-              tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
-              allowDecimals={false}
-            />
-            <Tooltip
-              contentStyle={CHART_TOOLTIP_STYLE}
-              formatter={(value) => [`${String(value ?? 0)} units`, 'Consumed']}
-            />
-            <ReferenceLine
-              y={forecast.avg_daily_consumption}
-              stroke="var(--risk-high-solid)"
-              strokeDasharray="4 4"
-              label={{
-                value: `Avg ${forecast.avg_daily_consumption}/d`,
-                position: 'insideTopRight',
-                fill: 'var(--risk-high-text)',
-                fontSize: 11,
-              }}
-            />
-            <Line
-              type="monotone"
-              dataKey="units_consumed"
-              name="Units Consumed"
-              stroke="var(--brand-primary)"
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 5 }}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-        <figcaption className="sr-only">{summaryLabel}</figcaption>
-      </figure>
+      <TrendChartSurface
+        history={history}
+        avgDaily={forecast.avg_daily_consumption}
+        summaryLabel={summaryLabel}
+      />
 
       {showTable ? (
         <div id="consumption-trend-table">

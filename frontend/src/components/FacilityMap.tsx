@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
+import { useMemo, useRef, useState } from 'react';
+import { useLeafletFacilityMap } from '../hooks/useLeafletFacilityMap';
 import type { Facility, ForecastItem } from '../types';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { EmptyState } from './EmptyState';
 import {
   classifyFacilityStatus,
-  createFacilityPopupElement,
-  createMarkerBadgeElement,
-  FACILITY_STATUS_LABELS,
   type FacilityOverviewRow,
   type FacilitySupplyStatus,
 } from './facilityMapHelpers';
@@ -18,7 +15,7 @@ interface FacilityMapProps {
   forecasts: ForecastItem[];
 }
 
-function StatusPill({ status }: { status: FacilitySupplyStatus }) {
+function StatusPill({ status }: Readonly<{ status: FacilitySupplyStatus }>) {
   if (status === 'shortage') {
     return (
       <span className="facility-status-pill facility-status-pill--shortage">
@@ -43,7 +40,7 @@ function StatusPill({ status }: { status: FacilitySupplyStatus }) {
   );
 }
 
-const TABLE_COLUMNS: DataTableColumn<FacilityOverviewRow>[] = [
+const FACILITY_TABLE_COLUMNS: DataTableColumn<FacilityOverviewRow>[] = [
   {
     key: 'name',
     header: 'Facility',
@@ -98,86 +95,34 @@ const TABLE_COLUMNS: DataTableColumn<FacilityOverviewRow>[] = [
   },
 ];
 
-export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
+function MapLegend() {
+  return (
+    <div className="map-legend" aria-label="Facility status legend">
+      <span className="map-legend-item">
+        <StatusPill status="shortage" />
+        <span>Critical/high shortage alert</span>
+      </span>
+      <span className="map-legend-item">
+        <StatusPill status="surplus" />
+        <span>Surplus donor capacity</span>
+      </span>
+      <span className="map-legend-item">
+        <StatusPill status="balanced" />
+        <span>Stable cover</span>
+      </span>
+    </div>
+  );
+}
+
+export function FacilityMap({ facilities, forecasts }: Readonly<FacilityMapProps>) {
   const [viewMode, setViewMode] = useState<'map' | 'table'>('map');
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<L.Map | null>(null);
 
   const facilityRows = useMemo(
     () => facilities.map((fac) => classifyFacilityStatus(fac, forecasts)),
     [facilities, forecasts]
   );
-
-  useEffect(() => {
-    if (viewMode !== 'map' || !mapContainerRef.current || facilityRows.length === 0) {
-      return;
-    }
-
-    const container = mapContainerRef.current;
-    let map: L.Map | null = null;
-
-    try {
-      map = L.map(container, {
-        zoomControl: true,
-        attributionControl: true,
-        keyboard: true,
-      });
-      mapInstanceRef.current = map;
-
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 18,
-        referrerPolicy: 'strict-origin-when-cross-origin',
-      }).addTo(map);
-
-      const latLngs: L.LatLngTuple[] = [];
-
-      for (const row of facilityRows) {
-        const { facility, status } = row;
-        const pos: L.LatLngTuple = [facility.lat, facility.lng];
-        latLngs.push(pos);
-
-        const shortCode = facility.facility_id.replace('FAC-', '');
-        const statusLabel = FACILITY_STATUS_LABELS[status];
-
-        const icon = L.divIcon({
-          className: '',
-          html: createMarkerBadgeElement(shortCode, status),
-          iconSize: [54, 28],
-          iconAnchor: [27, 14],
-        });
-
-        L.marker(pos, {
-          icon,
-          title: `${facility.name} (${statusLabel})`,
-          alt: `${facility.name} (${statusLabel})`,
-          keyboard: true,
-        })
-          .bindPopup(createFacilityPopupElement(row))
-          .addTo(map);
-      }
-
-      if (latLngs.length === 1) {
-        map.setView(latLngs[0], 11);
-      } else {
-        map.fitBounds(L.latLngBounds(latLngs), {
-          padding: [36, 36],
-          maxZoom: 11,
-        });
-      }
-    } catch {
-      // jsdom environments without layout bounds may fail tile/bounds geometry
-    }
-
-    return () => {
-      try {
-        map?.remove();
-      } catch {
-        // Ignore cleanup errors on unlaid-out containers
-      }
-      mapInstanceRef.current = null;
-    };
-  }, [facilityRows, viewMode]);
+  useLeafletFacilityMap(mapContainerRef, facilityRows, viewMode === 'map');
 
   if (facilities.length === 0) {
     return (
@@ -234,20 +179,7 @@ export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
         </div>
       </div>
 
-      <div className="map-legend" aria-label="Facility status legend">
-        <span className="map-legend-item">
-          <StatusPill status="shortage" />
-          <span>Critical/high shortage alert</span>
-        </span>
-        <span className="map-legend-item">
-          <StatusPill status="surplus" />
-          <span>Surplus donor capacity</span>
-        </span>
-        <span className="map-legend-item">
-          <StatusPill status="balanced" />
-          <span>Stable cover</span>
-        </span>
-      </div>
+      <MapLegend />
 
       {viewMode === 'map' ? (
         <figure role="region" aria-label={mapAriaSummary} style={{ margin: 0 }}>
@@ -262,7 +194,7 @@ export function FacilityMap({ facilities, forecasts }: FacilityMapProps) {
         <DataTable
           caption="Facility Inventory Overview Table"
           captionSubtitle="Accessible text table alternative for facility map markers"
-          columns={TABLE_COLUMNS}
+          columns={FACILITY_TABLE_COLUMNS}
           rows={facilityRows}
           getRowKey={(row) => row.facility.facility_id}
         />
